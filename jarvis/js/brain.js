@@ -10,8 +10,8 @@ const DEFAULT_FAST = 'gemini-flash-latest';
 const DEFAULT_DEEP = 'gemini-pro-latest';
 const COMPACT_AT = 70;       // oltre questo numero di messaggi, i più vecchi vengono riassunti
 const KEEP_RECENT = 30;
-const HEDGE_MS = 3000;            // dopo quanto un modello muto viene affiancato da un altro
-const HEDGE_NEXT_MS = 1500;       // e dopo quanto dai successivi, se tacciono anche loro
+const HEDGE_MS = 2200;            // dopo quanto un modello muto viene affiancato da un altro
+const HEDGE_NEXT_MS = 1200;       // e dopo quanto dai successivi, se tacciono anche loro
 const STICKY_MS = 20 * 60 * 1000; // per quanto il modello che ha appena funzionato resta il preferito      // messaggi recenti tenuti parola per parola
 
 export class BrainError extends Error {
@@ -246,12 +246,20 @@ export class Brain {
     return c;
   }
 
+  // Velocità misurata di ogni modello (tempo prima della prima parola), media che segue gli ultimi giorni.
+  noteSpeed(model, ms) {
+    const sp = store.get('speed', {});
+    const old = sp[model];
+    sp[model] = { ms: Math.round(old ? old.ms * 0.6 + ms * 0.4 : ms), ts: Date.now() };
+    store.set('speed', sp);
+  }
+
   cool(model, e) {
     let ms = 0;
     let why = e.kind;
     if (e.kind === 'quota') { ms = Math.min(Math.max(e.retryMs || 60000, 20000), 24 * 3600 * 1000); why = e.daily ? 'quota del giorno finita' : 'troppe richieste al minuto'; }
-    else if (e.kind === 'timeout') { ms = 20 * 60 * 1000; why = 'non risponde'; }
-    else if (e.kind === 'overloaded') { ms = 8 * 60 * 1000; why = 'sovraccarico'; }
+    else if (e.kind === 'timeout') { ms = 20 * 60 * 1000; why = 'non risponde'; this.noteSpeed(model, 15000); }
+    else if (e.kind === 'overloaded') { ms = 8 * 60 * 1000; why = 'sovraccarico'; this.noteSpeed(model, 8000); }
     else if (e.kind === 'model') { ms = 24 * 3600 * 1000; why = 'non disponibile'; }
     if (!ms) return;
     const c = this.cooldowns();
@@ -397,9 +405,15 @@ export class Brain {
     if (cheap) {
       list = [...list.filter((n) => /lite/.test(n)), ...list.filter((n) => !/lite/.test(n))];
     } else {
+      // prima i modelli che sul tuo collegamento rispondono più in fretta (misurati); gli sconosciuti dopo i veloci.
+      // Le misure vecchie di giorni contano meno: un modello intasato ieri può essere libero oggi.
+      const sp = store.get('speed', {});
+      const cost = (n) => { const x = sp[n]; if (!x) return 4000; const age = (Date.now() - x.ts) / 864e5; return age > 3 ? Math.min(x.ms, 4000) : x.ms; };
+      const pos = new Map(list.map((n, i) => [n, i]));
+      list = [...list].sort((a, b) => cost(a) - cost(b) || pos.get(a) - pos.get(b));
       // il modello che ha appena risposto bene resta in testa per un po': niente tentativi a vuoto sugli altri
       const good = store.get('lastGood', null);
-      if (good && Date.now() - good.ts < STICKY_MS && list.includes(good.model) && !cold[good.model]) {
+      if (good && Date.now() - good.ts < STICKY_MS && list.includes(good.model) && !cold[good.model] && cost(good.model) <= cost(list[0]) + 800) {
         list = [good.model, ...list.filter((n) => n !== good.model)];
       }
       if (deep && m.deep) list.unshift(m.deep);
@@ -500,6 +514,7 @@ export class Brain {
         const claim = () => {
           if (!winner) {
             winner = model;
+            if (!isDeep) this.noteSpeed(model, Date.now() - started.get(model));
             clearTimeout(hedge);
             // chi era partito prima ed è ancora muto va a riposo: la prossima volta non si perde tempo con lui
             for (const m of running.keys()) if (m !== model && Date.now() - started.get(m) >= HEDGE_NEXT_MS) this.cool(m, { kind: 'timeout' });

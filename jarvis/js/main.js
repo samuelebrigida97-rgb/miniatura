@@ -36,7 +36,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.2';
+const JARVIS_VERSION = '4.3';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -245,7 +245,7 @@ function silenceMs() {
   if (!state.conversation) return 600;
   // su telefoni e tablet il riconoscimento ha già aspettato la fine della frase: basta poco
   if (brain.brainstorm) return 2200;
-  return MOBILE ? 850 : 1200;
+  return MOBILE ? 700 : 800;
 }
 function armSilence() {
   clearTimeout(heard.timer);

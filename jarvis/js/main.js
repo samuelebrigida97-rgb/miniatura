@@ -36,7 +36,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.1';
+const JARVIS_VERSION = '4.2';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -1431,7 +1431,8 @@ function applyUpdate(version) {
     // dopo la ricarica si riaccende da solo, nello stato in cui era
     if (state.mode !== 'off') sessionStorage.setItem('jarvis.resume', state.rest ? 'rest' : 'on');
   } catch { /* ignore */ }
-  location.reload();
+  // indirizzo nuovo = il browser non può riusare la pagina vecchia che tiene in memoria
+  location.replace(`${location.pathname}?v=${encodeURIComponent(version)}`);
   return true;
 }
 

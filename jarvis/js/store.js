@@ -33,6 +33,8 @@ export const DEFAULT_SETTINGS = {
   strictWake: false,        // "c'è gente": risponde solo alle frasi che contengono «Jarvis»
   bargeIn: '',              // interruzione a voce: alta | media | bassa | off; vuoto = scelta automatica
   spotifyClientId: '',
+  googleUrl: '',            // indirizzo del ponte Google (Apps Script) per Gmail, Calendar e Drive
+  googleSecret: '',         // codice segreto condiviso con il ponte
 };
 
 export function getSettings() {

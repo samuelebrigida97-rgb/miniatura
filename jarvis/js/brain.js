@@ -3,6 +3,7 @@
 import { store, getSettings } from './store.js';
 import { declarations } from './tools.js';
 import { pickMemories, pickDiary } from './recall.js';
+import { EXTRA_CONFIRM } from './extra.js';
 
 const BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const DEFAULT_FAST = 'gemini-flash-latest';
@@ -31,7 +32,7 @@ export function logError(text) {
   store.set('errors', log.slice(-12));
 }
 
-function systemPrompt({ brainstorm, summary, extra, query }) {
+function systemPrompt({ brainstorm, summary, extra, rules, query }) {
   const now = new Date();
   // solo i ricordi che servono adesso: i fondamentali, i recenti e quelli legati alla frase
   const memories = pickMemories(query);
@@ -80,7 +81,9 @@ STRUMENTI
 - Se dice qualcosa di personale che vale la pena ricordare, salvalo con ricorda.
 - "Buongiorno" o richiesta di briefing: meteo di oggi, promemoria di oggi, due-tre notizie italiane principali, in un discorso scorrevole.
 - Quando si congeda (grazie è tutto, a dopo) chiama termina_conversazione e saluta in una frase. Se dice buonanotte o ti manda a dormire, chiama vai_a_riposo.
-
+${rules ? `
+${rules}
+` : ''}
 CONTESTO
 - Adesso è ${now.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ore ${now.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}. 
 - ${geo
@@ -139,6 +142,7 @@ const QUICK_CONFIRM = {
   vai_a_riposo: () => 'Buonanotte, Signore. Tocca lo schermo quando mi vuoi.',
   termina_conversazione: () => one(['A dopo, Signore.', 'Quando vuoi, Signore.', 'Io resto qui, Signore.']),
   apri_sul_tablet: () => 'Pulsante pronto sullo schermo, Signore: toccalo.',
+  ...EXTRA_CONFIRM,
 };
 
 export class Brain {
@@ -587,14 +591,15 @@ export class Brain {
       const ago = gapMin < 90 ? 'circa un\'ora' : gapMin < 36 * 60 ? `circa ${Math.round(gapMin / 60)} ore` : `circa ${Math.round(gapMin / 1440)} giorni`;
       note = `[Nota automatica: il Signore ha riaperto Jarvis dopo ${ago}. È una nuova sessione, ma tutto ciò che precede è la vostra conversazione vera: la ricordi e puoi riprenderla.]\n`;
     }
-    this.history.push({ role: 'user', parts: [{ text: note + text }] });
+    const seen = this.imageNow ? this.imageNow() : null; // la foto aperta nel visore: il cervello la guarda
+    this.history.push({ role: 'user', parts: [{ text: note + text }, ...(seen ? [{ inlineData: seen }] : [])] });
     this.turnsSinceReflect++;
     let ok = false;
     try {
       for (let step = 0; step < 8; step++) {
         const deep = !!this.brainstorm; // può attivarsi a metà, appena parte il brainstorming
         const body = {
-          systemInstruction: { parts: [{ text: systemPrompt({ brainstorm: this.brainstorm, summary: this.summary, extra: this.extraContext ? this.extraContext() : '', query: text }) }] },
+          systemInstruction: { parts: [{ text: systemPrompt({ brainstorm: this.brainstorm, summary: this.summary, extra: this.extraContext ? this.extraContext() : '', rules: this.extraRules ? this.extraRules() : '', query: text }) }] },
           contents: this.trimmedHistory(),
           tools: [{ functionDeclarations: declarations }],
           generationConfig: { temperature: deep ? 1 : 0.85 },
@@ -667,7 +672,8 @@ export class Brain {
           responses.push({ functionResponse: { name, response: { result }, ...(id ? { id } : {}) } });
           lastCall = { name, args, result };
         }
-        this.history.push({ role: 'user', parts: responses });
+        const shown = this.pendingImage; this.pendingImage = null;
+        this.history.push({ role: 'user', parts: shown ? [...responses, { inlineData: shown }] : responses });
 
         // comando secco: conferma immediata, senza tornare dal modello
         const hadText = parts.some((p) => typeof p.text === 'string' && p.text.trim());
@@ -697,6 +703,8 @@ export class Brain {
       ok = true;
       return said;
     } finally {
+      // le foto non si conservano nella memoria: pesano troppo e restano solo sullo schermo
+      for (const c of this.history) if (c.parts && c.parts.some((p) => p.inlineData)) c.parts = c.parts.map((p) => (p.inlineData ? { text: '[foto mostrata nel visore]' } : p));
       if (ok) {
         this.lastTurnAt = Date.now();
       } else {

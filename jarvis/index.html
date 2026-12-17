@@ -39,6 +39,7 @@
         <li id="sys-ears"><i></i>Udito</li>
         <li id="sys-voice"><i></i>Voce</li>
         <li id="sys-spotify"><i></i>Spotify</li>
+        <li id="sys-google" class="off"><i></i>Google</li>
         <li id="sys-home" class="off"><i></i>Domotica</li>
       </ul>
       <div id="rem-count" class="sub"></div>
@@ -49,6 +50,15 @@
       <div class="label">IN RIPRODUZIONE</div>
       <div id="music-title" class="music-title"></div>
       <div id="music-artist" class="sub"></div>
+    </section>
+
+    <section class="panel mr" id="today" hidden>
+      <div class="label" id="today-agenda-label">AGENDA</div>
+      <ul id="today-agenda" class="today-list"></ul>
+      <div id="today-mail" class="sub"></div>
+      <div class="label" id="today-3b-label">3B STUDIO</div>
+      <ul id="today-3b" class="today-list"></ul>
+      <div id="today-month" class="sub"></div>
     </section>
 
     <section class="panel ml" id="board" hidden>
@@ -204,8 +214,36 @@
       </fieldset>
 
       <fieldset>
+        <legend>Google: posta, agenda e Drive</legend>
+        <p id="s-google-status" class="help"></p>
+        <p class="help">Jarvis usa un piccolo «ponte» che gira sul tuo account Google: lo prepari una volta sola, gratis, in cinque minuti. Le tue mail e le tue foto passano solo tra Google e questo tablet.</p>
+        <details class="help" id="s-google-steps">
+          <summary>Come si collega (una volta sola)</summary>
+          <ol>
+            <li>Tocca <b>Copia il ponte</b> qui sotto.</li>
+            <li>Apri <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a> con il tuo account Google: si apre un progetto nuovo. Cancella tutto quello che c'è scritto e incolla. In alto rinomina il progetto «Ponte Jarvis» e tocca l'icona del dischetto per salvare.</li>
+            <li>In alto a destra tocca <b>Esegui il deployment</b> → <b>Nuovo deployment</b>. Sull'ingranaggio accanto a «Seleziona tipo» scegli <b>App web</b>. «Esegui come»: <b>Me</b>. «Chi ha accesso»: <b>Chiunque</b>. Tocca <b>Esegui il deployment</b>.</li>
+            <li>Google chiede i permessi: <b>Autorizza accesso</b>, scegli il tuo account. Se compare «Google non ha verificato questa app» tocca <b>Avanzate</b> → <b>Vai a Ponte Jarvis</b> → <b>Consenti</b>. È normale: l'app sei tu.</li>
+            <li>Copia l'<b>URL dell'app web</b> (finisce con <code>/exec</code>), incollalo qui sotto e tocca <b>Prova</b>.</li>
+          </ol>
+          <p>Il ponte contiene un codice segreto creato da questo tablet: senza quel codice nessuno può usarlo, anche se conosce l'indirizzo. Non incollarlo in chat e non condividerlo.</p>
+        </details>
+        <div class="row">
+          <button type="button" id="s-google-copy" class="small">Copia il ponte</button>
+        </div>
+        <textarea id="s-google-script" rows="3" readonly spellcheck="false" hidden></textarea>
+        <label>Indirizzo del ponte (URL dell'app web)
+          <input id="s-google-url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec">
+        </label>
+        <div class="row">
+          <button type="button" id="s-google-test" class="small">Prova</button>
+        </div>
+        <div id="s-google-msg" class="help"></div>
+      </fieldset>
+
+      <fieldset>
         <legend>Porta la memoria su un altro dispositivo</legend>
-        <p class="help">Ogni dispositivo ha la sua memoria. Per portare ricordi, diario, liste, promemoria e chiavi su un altro: qui premi Copia, apri Jarvis sull'altro dispositivo, incolla nel riquadro e premi Importa.</p>
+        <p class="help">Ogni dispositivo ha la sua memoria. Per portare ricordi, diario, liste, promemoria, ordini di 3B Studio, chiavi e collegamento Google su un altro: qui premi Copia, apri Jarvis sull'altro dispositivo, incolla nel riquadro e premi Importa.</p>
         <textarea id="s-transfer" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Il codice comparirà qui, oppure incollalo qui"></textarea>
         <div class="row">
           <button type="button" id="s-export" class="small">Copia memoria</button>

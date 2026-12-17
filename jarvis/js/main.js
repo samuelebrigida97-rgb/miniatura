@@ -7,6 +7,10 @@ import { createHandlers, bindBrain, reminders, getWeather, weatherText, locate, 
 import { spotify, redirectUri, cleanClientId, clientIdProblem } from './spotify.js';
 import { seedMemories } from './seed.js';
 import { BargeIn, bargeMode } from './bargein.js';
+import { google } from './google.js';
+import { ponteScript } from './ponte-google.gs.js';
+import { mountVisore, visoreCommand, visoreImage, visoreContext } from './visore.js';
+import { extraPrompt, openOrders, postsToday, conti, daysTo, dueLabel, todayISO, normEvent, hhmm } from './extra.js';
 import { IOS, ANDROID, MOBILE, IOS_OTHER_BROWSER, SAMSUNG_BROWSER, STANDALONE, deviceName, chromeLink } from './platform.js';
 
 seedMemories();
@@ -32,7 +36,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '3.12';
+const JARVIS_VERSION = '4.0';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -76,6 +80,18 @@ const BYES = ['A dopo, Signore.', 'Ciao Signore, io resto qui.', 'Quando vuoi, S
 const pick = (arr) => arr[(Math.random() * arr.length) | 0];
 
 const core = new NeuralCore($('core'));
+mountVisore({
+  burst: (n) => core.burst(n),
+  async onSendMail(id) {
+    try {
+      await google.call('mail_invia', { id });
+      return { ok: true, text: 'Inviata ✓' };
+    } catch (e) {
+      if (e.kind === 'rete' || e.kind === 'risposta') return { ok: false, unsure: true, text: 'Non so se è partita: controlla in Gmail, tra Inviati e Bozze, prima di riprovare.' };
+      return { ok: false, text: `Non è partita: ${e.message}` };
+    }
+  },
+});
 function placeStatus() {
   const edge = core.bottomEdge();
   $('status').style.top = `${edge + 8}px`;
@@ -281,6 +297,9 @@ const ears = new Ears({
 });
 
 const handlers = createHandlers({
+  onStudioChanged: () => refreshToday(),
+  onAgendaChanged: () => setTimeout(refreshAgenda, 1500),
+  attachImage: (img) => { brain.pendingImage = img; },
   onRemindersChanged: refreshReminders,
   onSpotifyChanged: () => setTimeout(refreshMusic, 1200),
   endConversation: () => { state.endAfterReply = true; },
@@ -336,6 +355,8 @@ async function resumePendingPlay() {
   });
 }
 const brain = new Brain(handlers);
+brain.imageNow = visoreImage; // la foto aperta nel visore accompagna la domanda: Jarvis la vede
+brain.extraRules = () => extraPrompt({ visore: visoreContext() });
 bindBrain(brain);
 
 // ---------- interruzione ----------
@@ -632,6 +653,7 @@ async function sendReport() {
 }
 
 async function quickCommand(raw) {
+  if (visoreCommand(raw)) return '';
   // «Jarvis, segnala a Claude che …»: prepara il rapporto (qui la frase può essere lunga)
   const rep = raw.toLowerCase().replace(/\s+/g, ' ').trim().match(/^(?:ehi |ok )?(?:segnala|segnalalo|riferisci|riporta|manda(?: un| il)? rapporto|fai(?: un| il)? rapporto|dillo|scrivi)(?: (?:questo|tutto|il problema|un rapporto))? a (?:claude|cloud|clod|l'architetto|architetto)(?:[ ,:]+(?:che |di )?(.+))?$/);
   if (rep) {
@@ -900,6 +922,83 @@ function refreshBoard() {
   if (!ideas.length) ul.innerHTML = '<li class="empty">Ancora nessuna idea. Spara.</li>';
 }
 
+// ---------- agenda, posta e 3B Studio sullo schermo ----------
+
+const today = { events: [], unread: null, fetched: 0, error: '' };
+
+function li(text, cls) { const el = document.createElement('li'); el.textContent = text; if (cls) el.className = cls; return el; }
+
+function refreshToday() {
+  const now = Date.now();
+  const soon = today.events.filter((e) => (e.tutto_il_giorno ? e._ms + 864e5 > now : e._ms + 15 * 60000 > now)).slice(0, 4);
+  $('today-agenda').replaceChildren(...soon.map((e) => {
+    const d = new Date(e._ms); const isToday = d.toDateString() === new Date().toDateString();
+    const when = e.tutto_il_giorno ? (isToday ? 'oggi' : 'domani') : `${isToday ? '' : 'dom. '}${hhmm(d)}`;
+    return li(`${when} · ${e.titolo}`, e._ms - now < 3600e3 && e._ms > now ? 'hot' : '');
+  }));
+  const g = google.ready();
+  $('today-agenda-label').hidden = !g;
+  $('today-agenda').hidden = !g;
+  $('today-mail').textContent = !g ? '' : today.error ? `Google: ${today.error}` : today.unread === null ? '' : today.unread ? `${today.unread} mail da leggere` : soon.length ? 'Posta in ordine' : 'Niente in agenda · posta in ordine';
+  const open = openOrders();
+  const rows = open.slice(0, 3).map((o) => { const d = daysTo(o.consegna); return li(`${o.cliente} · ${o.prodotto}${d !== null ? ` · ${dueLabel(d)}` : ''}`, d !== null && d <= 2 ? 'hot' : ''); });
+  const ps = postsToday(); if (ps.length) rows.push(li(`Instagram oggi: ${ps.map((p) => p.tipo).join(', ')}`));
+  $('today-3b').replaceChildren(...rows);
+  $('today-3b-label').hidden = !rows.length;
+  const m = conti(todayISO().slice(0, 7));
+  $('today-month').textContent = m.incassato || m.spese ? `Mese: incassati ${Math.round(m.incassato)} €, spese ${Math.round(m.spese)} €` : '';
+  $('today').hidden = !(g || rows.length || $('today-month').textContent);
+  sys('sys-google', g && !today.error, g && !!today.error);
+}
+
+async function refreshAgenda() {
+  if (!google.ready()) { refreshToday(); return; }
+  const from = new Date(); from.setHours(0, 0, 0, 0);
+  const to = new Date(from.getTime() + 2 * 864e5);
+  try {
+    const [ev, ml] = await Promise.all([
+      google.call('agenda', { da: from.toISOString(), a: to.toISOString() }),
+      google.call('mail_cerca', { q: 'in:inbox is:unread category:primary newer_than:3d', n: 25 }),
+    ]);
+    today.events = ev.map(normEvent).sort((a, b) => a._ms - b._ms);
+    today.unread = ml.length;
+    today.fetched = Date.now(); today.error = '';
+  } catch (e) {
+    today.error = e.kind === 'segreto' ? 'il codice segreto non corrisponde, ricopia il ponte' : e.kind === 'rete' ? 'non raggiungibile' : 'problema temporaneo';
+    logError(`google: ${e.message}`);
+  }
+  refreshToday();
+}
+
+// Avvisi a voce: 15 minuti prima di ogni appuntamento, e la mattina per gli ordini in scadenza.
+function checkAlerts() {
+  const now = Date.now();
+  const told = store.get('alerted', {});
+  let added = false;
+  for (const e of today.events) {
+    if (e.tutto_il_giorno) continue;
+    const key = `${e.id}|${e._ms}`;
+    const mins = Math.round((e._ms - now) / 60000);
+    if (mins <= 15 && mins >= -2 && !told[key]) {
+      told[key] = now; added = true;
+      state.queue.push(mins > 1 ? `Signore, tra ${mins} minuti: ${e.titolo}${e.luogo ? `, a ${e.luogo}` : ''}.` : `Signore, adesso: ${e.titolo}.`);
+    }
+  }
+  const h = new Date().getHours();
+  if (h >= 9 && h < 21 && store.get('ordersAlertDay', '') !== todayISO()) {
+    const due = openOrders().filter((o) => { const d = daysTo(o.consegna); return d !== null && d <= 2; });
+    store.set('ordersAlertDay', todayISO());
+    if (due.length) {
+      added = true;
+      state.queue.push(`Signore, 3B Studio: ${due.slice(0, 3).map((o) => `${o.prodotto} per ${o.cliente}, consegna ${dueLabel(daysTo(o.consegna))}`).join('; ')}${due.length > 3 ? `, e altri ${due.length - 3}` : ''}.`);
+    }
+  }
+  for (const k of Object.keys(told)) if (now - told[k] > 2 * 864e5) { delete told[k]; added = true; }
+  if (!added) return;
+  store.set('alerted', told);
+  if (state.queue.length && !state.busy && state.mode !== 'off') run(async () => {});
+}
+
 // ---------- promemoria ----------
 
 // Un solo "altoparlante" per i suoni, creato dentro il tocco su ATTIVA:
@@ -1089,6 +1188,9 @@ function openSettings() {
     : spProblem ? `Non collegato. ${spProblem}`
       : spErr ? `Non collegato. L'ultimo tentativo è fallito: ${spErr}.` : 'Non collegato';
   $('s-spotify-connect').textContent = spotify.isConnected() ? 'Scollega' : 'Collega Spotify';
+  $('s-google-url').value = s.googleUrl || '';
+  $('s-google-status').textContent = google.ready() ? (today.error ? `Collegato, ma l'ultima prova non è andata: ${today.error}.` : 'Collegato ✓') : 'Non collegato';
+  $('s-google-steps').open = !google.ready();
   fillVoices();
   fillMemories();
   fillDiag();
@@ -1108,6 +1210,7 @@ function readSettingsForm() {
     strictWake: $('s-strict').checked,
     // se dentro il testo incollato c'è un Client ID valido si tiene solo quello, ripulito
     spotifyClientId: cleanClientId($('s-spotify').value) || $('s-spotify').value.trim(),
+    googleUrl: (($('s-google-url').value.match(/https:\/\/script\.google(?:usercontent)?\.com\/[^\s"'<>]+/) || [''])[0]),
   };
 }
 
@@ -1203,6 +1306,37 @@ $('s-report').addEventListener('click', async () => {
     : how === 'copiato' ? 'Rapporto copiato: apri la chat con Claude e incollalo.'
       : how === 'annullato' ? 'Annullato.' : 'Non riesco a copiarlo da solo: il rapporto è qui sotto, selezionalo e copialo.';
   if (how === 'manuale') $('s-diag').textContent = reportText;
+});
+
+$('s-google-copy').addEventListener('click', async () => {
+  const code = ponteScript(google.secret());
+  const box = $('s-google-script');
+  try {
+    await navigator.clipboard.writeText(code);
+    box.hidden = true;
+    $('s-google-msg').textContent = 'Ponte copiato ✓ Ora incollalo su script.google.com (punto 2).';
+  } catch {
+    box.value = code; box.hidden = false; box.focus(); box.select();
+    $('s-google-msg').textContent = 'Non riesco a copiarlo da solo: è selezionato qui sopra, tienilo premuto e scegli Copia.';
+  }
+});
+$('s-google-test').addEventListener('click', async () => {
+  saveSettings(readSettingsForm());
+  const btn = $('s-google-test');
+  if (!getSettings().googleUrl) { $('s-google-msg').textContent = 'Incolla prima l\'indirizzo che finisce con /exec.'; return; }
+  google.secret();
+  btn.textContent = 'Provo…'; btn.disabled = true;
+  try {
+    const r = await google.call('prova', {}, 20000);
+    $('s-google-msg').textContent = `Funziona ✓ Collegato a ${r.email || 'Google'}. Ora posso leggere posta, agenda e Drive.`;
+    $('s-google-status').textContent = 'Collegato ✓';
+    refreshAgenda();
+  } catch (e) {
+    $('s-google-msg').textContent = e.kind === 'segreto'
+      ? 'Il ponte risponde ma il codice segreto non corrisponde: tocca Copia il ponte, incollalo di nuovo su script.google.com al posto del vecchio, salva e fai Esegui il deployment → Gestisci deployment → modifica → Nuova versione.'
+      : `Non va ancora: ${e.message} Controlla che «Chi ha accesso» sia «Chiunque» e che l'indirizzo finisca con /exec.`;
+  }
+  btn.textContent = 'Prova'; btn.disabled = false;
 });
 
 $('s-clear-errors').addEventListener('click', () => { store.remove('errors'); fillDiag(); });
@@ -1337,7 +1471,8 @@ function exportMemory() {
     jarvis: 1,
     memories: store.get('memories', []), diary: store.get('diary', []), lists: store.get('lists', {}),
     boards: store.get('boards', {}), reminders: store.get('reminders', []), summary: brain.summary,
-    settings: { geminiKey: s.geminiKey, spotifyClientId: s.spotifyClientId, place: s.place, wakeWords: s.wakeWords },
+    orders: store.get('orders', []), posts: store.get('posts', []), expenses: store.get('expenses', []),
+    settings: { geminiKey: s.geminiKey, spotifyClientId: s.spotifyClientId, place: s.place, wakeWords: s.wakeWords, googleUrl: s.googleUrl, googleSecret: s.googleSecret },
   };
   const bytes = new TextEncoder().encode(JSON.stringify(data));
   let bin = '';
@@ -1365,12 +1500,21 @@ function importMemory(code) {
   (data.reminders || []).forEach((r) => { if (!rem.some((x) => x.text === r.text && x.due === r.due)) rem.push(r); });
   store.set('reminders', rem.sort((a, b) => a.due - b.due));
   if (data.summary && !brain.summary) { brain.summary = data.summary; brain.persist(); }
+  // 3B Studio: ordini, post e spese si uniscono per id, senza doppioni
+  for (const k of ['orders', 'posts', 'expenses']) {
+    const mine = store.get(k, []);
+    (data[k] || []).forEach((x) => { if (x && x.id && !mine.some((y) => y.id === x.id)) mine.push(x); });
+    store.set(k, mine);
+  }
   const cur = getSettings();
   const inc = data.settings || {};
   saveSettings({
     geminiKey: cur.geminiKey || inc.geminiKey || '', spotifyClientId: cur.spotifyClientId || inc.spotifyClientId || '',
     place: cur.place || inc.place || '', wakeWords: cur.wakeWords || inc.wakeWords || '',
+    // il ponte Google va con il suo codice segreto: si prendono insieme o niente
+    ...(!cur.googleUrl && inc.googleUrl && inc.googleSecret ? { googleUrl: inc.googleUrl, googleSecret: inc.googleSecret } : {}),
   });
+  refreshAgenda();
   return { ricordi: (data.memories || []).length, diario: (data.diary || []).length };
 }
 
@@ -1542,6 +1686,9 @@ function offerChrome() {
   tickClock();
   setInterval(tickClock, 1000);
   setInterval(checkReminders, 1000);
+  refreshAgenda();
+  setInterval(refreshAgenda, 10 * 60 * 1000);
+  setInterval(() => { checkAlerts(); refreshToday(); }, 30 * 1000);
   setInterval(refreshWeather, 15 * 60 * 1000);
   setInterval(refreshMusic, 30 * 1000);
   setInterval(checkForUpdate, 10 * 60 * 1000);

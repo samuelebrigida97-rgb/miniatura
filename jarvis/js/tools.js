@@ -2,6 +2,7 @@
 import { store, getSettings, saveSettings } from './store.js';
 import { spotify } from './spotify.js';
 import { searchEverything } from './recall.js';
+import { extraDeclarations, createExtraHandlers } from './extra.js';
 
 const WMO = {
   0: 'sereno', 1: 'prevalentemente sereno', 2: 'parzialmente nuvoloso', 3: 'coperto',
@@ -203,7 +204,7 @@ export function bindBrain(brain) { brainRef = brain; }
 
 const S = (type, description, extra = {}) => ({ type, description, ...extra });
 
-export const declarations = [
+const baseDeclarations = [
   {
     name: 'meteo',
     description: 'Meteo attuale e previsioni per 3 giorni. Senza luogo usa la posizione reale del tablet (GPS).',
@@ -354,10 +355,13 @@ export const declarations = [
   },
 ];
 
+export const declarations = [...baseDeclarations, ...extraDeclarations];
+
 // ---------- esecuzione ----------
 
 export function createHandlers(ctx) {
   return {
+    ...createExtraHandlers(ctx),
     async meteo({ luogo }) {
       const w = await getWeather(luogo);
       delete w._code;

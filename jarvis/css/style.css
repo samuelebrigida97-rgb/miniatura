@@ -358,6 +358,63 @@ code { font-size: 13px; color: var(--gold); word-break: break-all; }
 .memories li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--cyan-faint); }
 .memories li button { background: none; border: none; color: var(--gold); cursor: pointer; }
 
+
+/* ---- pannello di oggi: agenda, posta, 3B Studio ---- */
+.mr { top: 120px; right: 76px; width: min(290px, 27vw); text-align: right; }
+.today-list { list-style: none; margin: 0 0 8px; padding: 0; font-size: 15px; display: flex; flex-direction: column; gap: 3px; }
+.today-list li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.today-list li.hot { color: var(--gold); }
+#today .label + .today-list { margin-top: 2px; }
+#today-mail, #today-month { margin-bottom: 8px; }
+#today-month { margin-bottom: 0; }
+
+/* ---- visore olografico 3D ---- */
+.holo {
+  position: fixed; z-index: 7; inset: 0; pointer-events: auto;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  background: radial-gradient(ellipse at center, rgba(0, 40, 70, 0.55), rgba(1, 6, 11, 0.92) 70%);
+  perspective: 1400px; animation: holo-in 0.5s ease-out;
+}
+.holo-head { font: 700 13px/1 Orbitron, sans-serif; letter-spacing: 0.25em; color: var(--cyan); text-shadow: 0 0 12px rgba(70, 200, 255, 0.6); }
+.holo-ring {
+  position: relative; width: min(64vw, 820px); height: min(58vh, 600px);
+  transform-style: preserve-3d; transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.holo-card {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  border: 1px solid var(--cyan-dim); background: rgba(0, 20, 35, 0.75);
+  box-shadow: 0 0 40px rgba(70, 200, 255, 0.25), inset 0 0 30px rgba(70, 200, 255, 0.08);
+  backface-visibility: hidden; transition: opacity 0.6s, filter 0.6s; overflow: hidden;
+}
+.holo-card::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(70, 200, 255, 0.05) 0 1px, transparent 1px 4px);
+}
+.holo-card.dim { opacity: 0.25; filter: blur(1px) saturate(0.4); }
+.holo-card img { max-width: 100%; max-height: calc(100% - 34px); object-fit: contain; }
+.holo-card .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 12px; font-size: 14px; color: var(--cyan-dim); background: rgba(1, 6, 11, 0.7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+.holo-text { align-self: stretch; flex: 1; overflow: auto; padding: 22px 26px 44px; font-size: 17px; line-height: 1.45; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
+.holo-icon { font-size: 90px; color: var(--cyan); text-shadow: 0 0 30px rgba(70, 200, 255, 0.7); }
+.holo-bar { display: flex; gap: 10px; align-items: center; }
+.holo-bar > * { white-space: nowrap; }
+.small.gold, a.small.gold { border-color: var(--gold); color: var(--gold); background: rgba(40, 30, 0, 0.6); text-decoration: none; font: 700 13px/1 Orbitron, sans-serif; letter-spacing: 0.15em; }
+@keyframes holo-in { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+
+/* ---- schede: mail pronta e testo da copiare ---- */
+.card3d {
+  position: fixed; z-index: 7; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(620px, calc(100vw - 32px)); max-height: calc(100vh - 160px); display: flex; flex-direction: column; gap: 8px;
+  padding: 16px 18px; pointer-events: auto; border: 1px solid var(--cyan-dim); background: rgba(1, 14, 24, 0.95);
+  box-shadow: 0 0 40px rgba(70, 200, 255, 0.3); animation: card-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
+}
+.card-body { flex: 1; overflow: auto; white-space: pre-wrap; font-size: 16px; line-height: 1.45; padding: 10px 12px; background: rgba(0, 30, 50, 0.5); user-select: text; -webkit-user-select: text; }
+.card-actions { display: flex; gap: 10px; justify-content: flex-end; }
+.ob-row { display: flex; gap: 10px; font-size: 15px; align-items: baseline; }
+.ob-row span { font: 700 10px/1 Orbitron, sans-serif; letter-spacing: 0.2em; color: var(--cyan-dim); min-width: 74px; }
+.ob-row b { font-weight: 600; overflow-wrap: anywhere; }
+@keyframes card-in { from { opacity: 0; transform: translate(-50%, -50%) perspective(900px) rotateX(18deg) scale(0.9); } to { opacity: 1; transform: translate(-50%, -50%); } }
+
 /* ---- schermi stretti / verticale ---- */
 @media (max-width: 760px), (orientation: portrait) {
   .clock { font-size: 34px; }
@@ -372,4 +429,7 @@ code { font-size: 13px; color: var(--gold); word-break: break-all; }
   .thoughts { width: calc(100vw - 32px); }
   .ml { top: 100px; left: 16px; right: 16px; width: auto; min-width: 0; }
   .board-ideas li:nth-last-child(n+4) { display: none; }
+  .mr { top: auto; bottom: 150px; left: 16px; right: auto; width: calc(100vw - 32px); text-align: left; }
+  .hud:has(#board:not([hidden])) #today { display: none; }
+  .holo-ring { width: calc(100vw - 40px); height: 52vh; }
 }

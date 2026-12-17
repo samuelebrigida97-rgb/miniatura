@@ -37,7 +37,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.4';
+const JARVIS_VERSION = '4.5';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -246,7 +246,8 @@ function silenceMs() {
   if (!state.conversation) return 600;
   // su telefoni e tablet il riconoscimento ha già aspettato la fine della frase: basta poco
   if (brain.brainstorm) return 2200;
-  return MOBILE ? 700 : 800;
+  // come nel progetto del video: il browser ha già chiuso la frase, si parte quasi subito
+  return MOBILE ? 500 : 400;
 }
 function armSilence() {
   clearTimeout(heard.timer);
@@ -375,7 +376,7 @@ const barge = new BargeIn({
   onInfo: (t) => logError(`interruzione: ${t}`),
 });
 let bargeCheck;
-window.__jarvis = { barge }; // per la diagnostica e le prove
+window.__jarvis = { barge, brain }; // per la diagnostica e le prove
 
 function interrupt(how) {
   if (state.mode !== 'speaking' && state.mode !== 'thinking') return;
@@ -1147,7 +1148,7 @@ function fillDiag() {
   const geo = knownLocation();
   $('s-diag').textContent = [
     `Versione: ${JARVIS_VERSION}`,
-    `Chiave Gemini: ${getSettings().geminiKey ? 'presente' : 'assente'} · Groq: ${getSettings().groqKey ? 'presente' : 'assente'} · ultimo cervello: ${brain.lastModel || '-'}${brain.lastGroqMs ? ` (${(brain.lastGroqMs / 1000).toFixed(1)} s)` : ''}`,
+    `Chiave Gemini: ${getSettings().geminiKey ? 'presente' : 'assente'} · Groq: ${getSettings().groqKey ? 'presente' : 'assente'} · ultimo cervello: ${brain.lastModel || '-'}${brain.groqSkip ? ` (Groq saltato: ${brain.groqSkip})` : ''}${brain.lastGroqMs ? ` (${(brain.lastGroqMs / 1000).toFixed(1)} s)` : ''}`,
     `Modello in uso: ${brain.lastModel || (m ? brain.chain()[0] : 'non ancora scelto')} · prossimi in fila: ${m ? brain.chain().slice(0, 4).join(', ') : '-'}`,
     `Modelli a riposo: ${Object.entries(brain.cooldowns()).map(([k, v]) => `${k} (${v.why}, fino alle ${new Date(v.until).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })})`).join('; ') || 'nessuno'}`,
     `Spotify: ${spotify.isConnected() ? 'collegato' : 'non collegato'} · Client ID: ${getSettings().spotifyClientId ? (clientIdProblem(getSettings().spotifyClientId) ? 'FORMATO SBAGLIATO' : `${cleanClientId(getSettings().spotifyClientId).slice(0, 4)}…${cleanClientId(getSettings().spotifyClientId).slice(-4)} (formato giusto)`) : 'assente'}${store.get('spotifyLastError', '') ? ` · ultimo errore: ${store.get('spotifyLastError', '')}` : ''}`,

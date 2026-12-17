@@ -14,15 +14,18 @@ export class GroqError extends Error {
 const cold = () => store.get('groqCold', {});
 function cool(model, ms) { const c = cold(); c[model] = Date.now() + ms; store.set('groqCold', c); }
 
-export function groqUsable(body) {
-  if (!getSettings().groqKey) return false;
-  const names = (body.tools?.[0]?.functionDeclarations || []).map((d) => d.name);
-  if (names.some((n) => PRIVATE.test(n))) return false;
+// Come nel progetto del video: tutto passa da Groq, tranne quando nella conversazione
+// recente ci sono dati privati (posta, agenda, Drive, foto): quelli li vede solo Gemini.
+// Groq può comunque DECIDERE di aprire la posta; il risultato poi lo legge Gemini.
+export function groqWhy(body) {
+  if (!getSettings().groqKey) return 'manca la chiave';
   const recent = (body.contents || []).slice(-6);
-  if (recent.some((c) => (c.parts || []).some((p) => p.inlineData || (p.functionCall && PRIVATE.test(p.functionCall.name))))) return false;
+  if (recent.some((c) => (c.parts || []).some((p) => p.inlineData || (p.functionCall && PRIVATE.test(p.functionCall.name)) || (p.functionResponse && PRIVATE.test(p.functionResponse.name))))) return 'dati privati';
   const c = cold();
-  return MODELS.some((m) => !(c[m] > Date.now()));
+  if (!MODELS.some((m) => !(c[m] > Date.now()))) return 'in pausa';
+  return '';
 }
+export function groqUsable(body) { return !groqWhy(body); }
 
 // ---------- traduzione Gemini -> OpenAI ----------
 
@@ -183,7 +186,7 @@ export async function groqGenerate(brain, body, { onText } = {}) {
     const r = /gpt-oss/.test(model) && !noReasoning[model] ? { ...req, reasoning_effort: 'low', include_reasoning: false } : req;
     const t0 = Date.now();
     try {
-      const out = await call(brain, model, r, { onText, firstMs: 6000 });
+      const out = await call(brain, model, r, { onText, firstMs: 4000 });
       brain.lastModel = `groq/${model}`;
       brain.lastGroqMs = Date.now() - t0;
       return out;

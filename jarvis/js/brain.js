@@ -4,7 +4,7 @@ import { store, getSettings } from './store.js';
 import { declarations } from './tools.js';
 import { pickMemories, pickDiary } from './recall.js';
 import { EXTRA_CONFIRM } from './extra.js';
-import { groqUsable, groqGenerate } from './groq.js';
+import { groqWhy, groqGenerate } from './groq.js';
 
 const BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const DEFAULT_FAST = 'gemini-flash-latest';
@@ -473,7 +473,8 @@ export class Brain {
   // Chi è muto, intasato, inesistente o fuori quota va a riposo.
   async generate(body, { deep = false, cheap = false, onThought, onText, stream = true } = {}) {
     // Prima Groq, velocissimo, per le conversazioni normali; se non c'è o non risponde, Gemini come sempre.
-    if (stream && !deep && groqUsable(body)) {
+    this.groqSkip = stream && !deep ? groqWhy(body) : 'ragionamento profondo';
+    if (stream && !deep && !this.groqSkip) {
       try {
         return await groqGenerate(this, body, { onText });
       } catch (e) {

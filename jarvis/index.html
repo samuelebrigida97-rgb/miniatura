@@ -121,6 +121,25 @@
       <h2>IMPOSTAZIONI</h2>
 
       <fieldset>
+        <legend>Cervello veloce (Groq, gratis)</legend>
+        <p id="s-groq-status" class="help"></p>
+        <label>Chiave API Groq
+          <input id="s-groq" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="gsk_…">
+        </label>
+        <div class="row"><button type="button" id="s-groq-test" class="small">Prova Groq</button></div>
+        <div id="s-groq-msg" class="help"></div>
+        <details class="help">
+          <summary>Come si ottiene (due minuti, gratis)</summary>
+          <ol>
+            <li>Apri <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a> ed entra (anche con Google).</li>
+            <li>Tocca <b>Create API Key</b>, dai un nome qualsiasi (es. Jarvis) e copia la chiave che inizia con <code>gsk_</code>.</li>
+            <li>Incollala qui sopra e tocca <b>Prova Groq</b>.</li>
+          </ol>
+          <p>Con Groq Jarvis risponde in circa un secondo. Posta, agenda, Drive e foto restano a Gemini: i tuoi dati privati non passano da Groq.</p>
+        </details>
+      </fieldset>
+
+      <fieldset>
         <legend>Cervello (Google Gemini, gratis)</legend>
         <label>Chiave API Gemini
           <input id="s-key" type="password" autocomplete="off" placeholder="AIza…">
@@ -300,7 +319,7 @@
       setTimeout(function () { if (!window.__jarvisReady) show('il programma non si è avviato (file non caricati: prova a ricaricare la pagina)'); }, 6000);
     })();
   </script>
-  <script type="importmap" id="versioni">{"imports":{"./js/bargein.js":"./js/bargein.js?v=4.3","./js/brain.js":"./js/brain.js?v=4.3","./js/extra.js":"./js/extra.js?v=4.3","./js/google.js":"./js/google.js?v=4.3","./js/main.js":"./js/main.js?v=4.3","./js/neural.js":"./js/neural.js?v=4.3","./js/platform.js":"./js/platform.js?v=4.3","./js/ponte-google.gs.js":"./js/ponte-google.gs.js?v=4.3","./js/recall.js":"./js/recall.js?v=4.3","./js/seed.js":"./js/seed.js?v=4.3","./js/spotify.js":"./js/spotify.js?v=4.3","./js/store.js":"./js/store.js?v=4.3","./js/tools.js":"./js/tools.js?v=4.3","./js/visore.js":"./js/visore.js?v=4.3","./js/voice.js":"./js/voice.js?v=4.3"}}</script>
-  <script type="module" src="js/main.js?v=4.3"></script>
+  <script type="importmap" id="versioni">{"imports":{"./js/bargein.js":"./js/bargein.js?v=4.4","./js/brain.js":"./js/brain.js?v=4.4","./js/extra.js":"./js/extra.js?v=4.4","./js/google.js":"./js/google.js?v=4.4","./js/groq.js":"./js/groq.js?v=4.4","./js/main.js":"./js/main.js?v=4.4","./js/neural.js":"./js/neural.js?v=4.4","./js/platform.js":"./js/platform.js?v=4.4","./js/ponte-google.gs.js":"./js/ponte-google.gs.js?v=4.4","./js/recall.js":"./js/recall.js?v=4.4","./js/seed.js":"./js/seed.js?v=4.4","./js/spotify.js":"./js/spotify.js?v=4.4","./js/store.js":"./js/store.js?v=4.4","./js/tools.js":"./js/tools.js?v=4.4","./js/visore.js":"./js/visore.js?v=4.4","./js/voice.js":"./js/voice.js?v=4.4"}}</script>
+  <script type="module" src="js/main.js?v=4.4"></script>
 </body>
 </html>

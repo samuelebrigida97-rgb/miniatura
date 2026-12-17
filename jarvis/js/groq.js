@@ -1,0 +1,208 @@
+// Il cervello veloce: Groq (gratuito, risponde in meno di un secondo). Gemini resta la riserva.
+// Groq parla il formato di OpenAI: qui si traduce avanti e indietro dal formato di Gemini che usa il resto di Jarvis.
+// Posta, agenda, Drive e foto restano a Gemini: i dati privati del Signore non passano da Groq.
+import { store, getSettings } from './store.js';
+
+const URL_GROQ = 'https://api.groq.com/openai/v1/chat/completions';
+const MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'llama-3.3-70b-versatile'];
+const PRIVATE = /^(mail_|drive_|mostra_file|agenda$|crea_evento|riepilogo_giornata)/;
+
+export class GroqError extends Error {
+  constructor(kind, message = kind) { super(message); this.kind = kind; }
+}
+
+const cold = () => store.get('groqCold', {});
+function cool(model, ms) { const c = cold(); c[model] = Date.now() + ms; store.set('groqCold', c); }
+
+export function groqUsable(body) {
+  if (!getSettings().groqKey) return false;
+  const names = (body.tools?.[0]?.functionDeclarations || []).map((d) => d.name);
+  if (names.some((n) => PRIVATE.test(n))) return false;
+  const recent = (body.contents || []).slice(-6);
+  if (recent.some((c) => (c.parts || []).some((p) => p.inlineData || (p.functionCall && PRIVATE.test(p.functionCall.name))))) return false;
+  const c = cold();
+  return MODELS.some((m) => !(c[m] > Date.now()));
+}
+
+// ---------- traduzione Gemini -> OpenAI ----------
+
+function schema(s) {
+  if (!s || typeof s !== 'object') return s;
+  const out = {};
+  for (const [k, v] of Object.entries(s)) {
+    if (k === 'type') out.type = String(v).toLowerCase();
+    else if (k === 'properties') out.properties = Object.fromEntries(Object.entries(v).map(([n, p]) => [n, schema(p)]));
+    else if (k === 'items') out.items = schema(v);
+    else out[k] = v;
+  }
+  return out;
+}
+
+function toolsOf(body) {
+  return (body.tools?.[0]?.functionDeclarations || []).map((d) => ({
+    type: 'function',
+    function: { name: d.name, description: d.description || '', parameters: d.parameters ? schema(d.parameters) : { type: 'object', properties: {} } },
+  }));
+}
+
+function messagesOf(body) {
+  const msgs = [];
+  const sys = body.systemInstruction?.parts?.map((p) => p.text).join('\n');
+  if (sys) msgs.push({ role: 'system', content: sys });
+  let n = 0;
+  const pending = []; // chiamate in attesa di risposta: { id, name }
+  for (const c of body.contents || []) {
+    const parts = c.parts || [];
+    if (c.role === 'model') {
+      const text = parts.filter((p) => typeof p.text === 'string' && !p.thought).map((p) => p.text).join(' ').trim();
+      const calls = parts.filter((p) => p.functionCall).map((p) => {
+        const id = p.functionCall.id || `j${n++}`;
+        pending.push({ id, name: p.functionCall.name });
+        return { id, type: 'function', function: { name: p.functionCall.name, arguments: JSON.stringify(p.functionCall.args || {}) } };
+      });
+      if (text || calls.length) msgs.push({ role: 'assistant', content: text || null, ...(calls.length ? { tool_calls: calls } : {}) });
+    } else {
+      for (const p of parts) {
+        if (p.functionResponse) {
+          const fr = p.functionResponse;
+          const k = pending.findIndex((x) => (fr.id ? x.id === fr.id : x.name === fr.name));
+          const content = JSON.stringify(fr.response?.result ?? fr.response ?? {}).slice(0, 12000);
+          if (k >= 0) { msgs.push({ role: 'tool', tool_call_id: pending[k].id, content }); pending.splice(k, 1); }
+          else msgs.push({ role: 'user', content: `[risultato di ${fr.name}: ${content}]` });
+        }
+      }
+      const text = parts.filter((p) => typeof p.text === 'string').map((p) => p.text).join('\n').trim();
+      if (text) msgs.push({ role: 'user', content: text });
+    }
+  }
+  // chiamate rimaste senza risposta (cronologia tagliata): OpenAI non le accetta, si tolgono
+  const answered = new Set(msgs.filter((m) => m.role === 'tool').map((m) => m.tool_call_id));
+  for (const m of msgs) {
+    if (m.tool_calls) {
+      m.tool_calls = m.tool_calls.filter((t) => answered.has(t.id));
+      if (!m.tool_calls.length) { delete m.tool_calls; if (!m.content) m.content = '…'; }
+    }
+  }
+  // risposte di strumenti senza la loro chiamata davanti: diventano testo
+  const called = new Set(msgs.flatMap((m) => (m.tool_calls || []).map((t) => t.id)));
+  return msgs.map((m) => (m.role === 'tool' && !called.has(m.tool_call_id) ? { role: 'user', content: `[risultato: ${m.content}]` } : m));
+}
+
+// ---------- chiamata in streaming ----------
+
+async function call(brain, model, req, { onText, firstMs }) {
+  const ctl = new AbortController();
+  brain._ctls.add(ctl);
+  let emitted = false;
+  const fail = (e) => { e.spoken = emitted; return e; };
+  let timer = setTimeout(() => ctl.abort('first'), firstMs);
+  try {
+    let res;
+    try {
+      res = await fetch(URL_GROQ, {
+        method: 'POST', signal: ctl.signal,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getSettings().groqKey}` },
+        body: JSON.stringify({ ...req, model, stream: true }),
+      });
+    } catch (e) {
+      if (brain.cancelFlag) throw new GroqError('cancelled');
+      throw new GroqError(ctl.signal.aborted ? 'timeout' : 'network', String(e));
+    }
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      if (res.status === 401) throw new GroqError('bad-key', 'chiave Groq non valida');
+      if (res.status === 429) { const s = Number(res.headers.get('retry-after')) || 60; throw new GroqError('quota', `${s}`); }
+      if (res.status === 400 && /reasoning|include_reasoning/i.test(text)) throw new GroqError('no-reasoning', text);
+      if (res.status === 404 || /model_not_found|decommissioned/i.test(text)) throw new GroqError('model', text);
+      throw new GroqError(res.status >= 500 ? 'overloaded' : 'http', `${res.status} ${text.slice(0, 200)}`);
+    }
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = ''; let text = '';
+    const calls = [];
+    const handle = (line) => {
+      if (!line.startsWith('data:')) return;
+      const json = line.slice(5).trim();
+      if (!json || json === '[DONE]') return;
+      let d; try { d = JSON.parse(json); } catch { return; }
+      const delta = d.choices?.[0]?.delta || {};
+      if (typeof delta.content === 'string' && delta.content) { text += delta.content; emitted = true; onText?.(delta.content); }
+      for (const tc of delta.tool_calls || []) {
+        const k = tc.index ?? calls.length;
+        const c = calls[k] || (calls[k] = { id: '', name: '', args: '' });
+        if (tc.id) c.id = tc.id;
+        if (tc.function?.name) c.name += tc.function.name;
+        if (tc.function?.arguments) c.args += tc.function.arguments;
+      }
+    };
+    for (;;) {
+      let chunk;
+      try { chunk = await reader.read(); } catch (e) {
+        if (brain.cancelFlag) throw new GroqError('cancelled');
+        throw new GroqError(ctl.signal.aborted ? 'timeout' : 'network', String(e));
+      }
+      clearTimeout(timer);
+      timer = setTimeout(() => ctl.abort('stall'), 30000);
+      if (brain.cancelFlag) throw new GroqError('cancelled');
+      if (chunk.done) break;
+      buf += dec.decode(chunk.value, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) { handle(buf.slice(0, i).replace(/\r$/, '')); buf = buf.slice(i + 1); }
+    }
+    if (buf) handle(buf);
+    const parts = [];
+    if (text.trim()) parts.push({ text });
+    for (const c of calls.filter((x) => x && x.name)) {
+      let args = {};
+      try { args = c.args ? JSON.parse(c.args) : {}; } catch { throw new GroqError('http', 'argomenti dello strumento illeggibili'); }
+      parts.push({ functionCall: { name: c.name, args, ...(c.id ? { id: c.id } : {}) } });
+    }
+    if (!parts.length) throw new GroqError('http', 'risposta vuota');
+    return { parts };
+  } catch (e) {
+    throw fail(e instanceof GroqError ? e : new GroqError('network', String(e)));
+  } finally {
+    clearTimeout(timer);
+    brain._ctls.delete(ctl);
+  }
+}
+
+// Prova i modelli di Groq dal più bravo; se nessuno va, chi chiama passa a Gemini.
+export async function groqGenerate(brain, body, { onText } = {}) {
+  const req = {
+    messages: messagesOf(body),
+    temperature: Math.min(body.generationConfig?.temperature ?? 0.8, 1),
+    max_completion_tokens: 1200,
+  };
+  const tools = toolsOf(body);
+  if (tools.length) { req.tools = tools; req.tool_choice = 'auto'; }
+  const noReasoning = store.get('groqNoReasoning', {});
+  let last;
+  for (const model of MODELS) {
+    if (cold()[model] > Date.now()) continue;
+    const r = /gpt-oss/.test(model) && !noReasoning[model] ? { ...req, reasoning_effort: 'low', include_reasoning: false } : req;
+    const t0 = Date.now();
+    try {
+      const out = await call(brain, model, r, { onText, firstMs: 6000 });
+      brain.lastModel = `groq/${model}`;
+      brain.lastGroqMs = Date.now() - t0;
+      return out;
+    } catch (e) {
+      if (e.kind === 'no-reasoning') { noReasoning[model] = true; store.set('groqNoReasoning', noReasoning); }
+      if (e.kind === 'cancelled' || e.kind === 'bad-key' || e.spoken) throw e;
+      if (e.kind === 'quota') cool(model, Number(e.message) * 1000 || 60000);
+      else if (e.kind === 'model') cool(model, 24 * 3600e3);
+      else if (e.kind === 'timeout' || e.kind === 'overloaded') cool(model, 5 * 60e3);
+      last = e;
+      if (e.kind === 'no-reasoning') { try { return await call(brain, model, req, { onText, firstMs: 6000 }); } catch (e2) { if (e2.spoken || e2.kind === 'cancelled') throw e2; last = e2; } }
+    }
+  }
+  throw last || new GroqError('http', 'nessun modello Groq disponibile');
+}
+
+// Prova dalle impostazioni: una frase breve e quanto ci mette.
+export async function groqSelfTest(brain) {
+  const t0 = Date.now();
+  const out = await groqGenerate(brain, { contents: [{ role: 'user', parts: [{ text: 'Prova tecnica: rispondi solo "Cervello veloce operativo, Signore."' }] }] });
+  return { text: out.parts.map((p) => p.text || '').join(' ').trim(), secs: (Date.now() - t0) / 1000, model: brain.lastModel };
+}

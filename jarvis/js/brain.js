@@ -4,6 +4,7 @@ import { store, getSettings } from './store.js';
 import { declarations } from './tools.js';
 import { pickMemories, pickDiary } from './recall.js';
 import { EXTRA_CONFIRM } from './extra.js';
+import { groqUsable, groqGenerate } from './groq.js';
 
 const BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const DEFAULT_FAST = 'gemini-flash-latest';
@@ -471,6 +472,16 @@ export class Brain {
   // segni di vita ne parte un altro in parallelo, e vince il primo che comincia a rispondere.
   // Chi è muto, intasato, inesistente o fuori quota va a riposo.
   async generate(body, { deep = false, cheap = false, onThought, onText, stream = true } = {}) {
+    // Prima Groq, velocissimo, per le conversazioni normali; se non c'è o non risponde, Gemini come sempre.
+    if (stream && !deep && groqUsable(body)) {
+      try {
+        return await groqGenerate(this, body, { onText });
+      } catch (e) {
+        if (e.kind === 'cancelled') throw new BrainError('cancelled');
+        if (e.spoken) throw Object.assign(new BrainError('overloaded', `groq: ${e.message}`), { spoken: true });
+        logError(`groq: ${e.kind} ${String(e.message).slice(0, 150)}`);
+      }
+    }
     if (!store.get('models', null) && !getSettings().geminiModel) {
       try { await this.discoverModels(); } catch (e) { if (e.kind === 'bad-key') throw e; }
     }

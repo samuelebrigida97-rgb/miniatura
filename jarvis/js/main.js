@@ -8,6 +8,7 @@ import { spotify, redirectUri, cleanClientId, clientIdProblem } from './spotify.
 import { seedMemories } from './seed.js';
 import { BargeIn, bargeMode } from './bargein.js';
 import { google } from './google.js';
+import { groqSelfTest } from './groq.js';
 import { ponteScript } from './ponte-google.gs.js';
 import { mountVisore, visoreCommand, visoreImage, visoreContext } from './visore.js';
 import { extraPrompt, extraFor, activeGroups, openOrders, postsToday, conti, daysTo, dueLabel, todayISO, normEvent, hhmm } from './extra.js';
@@ -36,7 +37,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.3';
+const JARVIS_VERSION = '4.4';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -1146,7 +1147,7 @@ function fillDiag() {
   const geo = knownLocation();
   $('s-diag').textContent = [
     `Versione: ${JARVIS_VERSION}`,
-    `Chiave Gemini: ${getSettings().geminiKey ? 'presente' : 'assente'}`,
+    `Chiave Gemini: ${getSettings().geminiKey ? 'presente' : 'assente'} · Groq: ${getSettings().groqKey ? 'presente' : 'assente'} · ultimo cervello: ${brain.lastModel || '-'}${brain.lastGroqMs ? ` (${(brain.lastGroqMs / 1000).toFixed(1)} s)` : ''}`,
     `Modello in uso: ${brain.lastModel || (m ? brain.chain()[0] : 'non ancora scelto')} · prossimi in fila: ${m ? brain.chain().slice(0, 4).join(', ') : '-'}`,
     `Modelli a riposo: ${Object.entries(brain.cooldowns()).map(([k, v]) => `${k} (${v.why}, fino alle ${new Date(v.until).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })})`).join('; ') || 'nessuno'}`,
     `Spotify: ${spotify.isConnected() ? 'collegato' : 'non collegato'} · Client ID: ${getSettings().spotifyClientId ? (clientIdProblem(getSettings().spotifyClientId) ? 'FORMATO SBAGLIATO' : `${cleanClientId(getSettings().spotifyClientId).slice(0, 4)}…${cleanClientId(getSettings().spotifyClientId).slice(-4)} (formato giusto)`) : 'assente'}${store.get('spotifyLastError', '') ? ` · ultimo errore: ${store.get('spotifyLastError', '')}` : ''}`,
@@ -1194,6 +1195,8 @@ function openSettings() {
     : spProblem ? `Non collegato. ${spProblem}`
       : spErr ? `Non collegato. L'ultimo tentativo è fallito: ${spErr}.` : 'Non collegato';
   $('s-spotify-connect').textContent = spotify.isConnected() ? 'Scollega' : 'Collega Spotify';
+  $('s-groq').value = s.groqKey || '';
+  $('s-groq-status').textContent = s.groqKey ? 'Chiave presente: le chiacchiere passano da Groq.' : 'Non collegato: per ora risponde solo Gemini, più lento.';
   $('s-google-url').value = s.googleUrl || '';
   $('s-google-status').textContent = google.ready() ? (today.error ? `Collegato, ma l'ultima prova non è andata: ${today.error}.` : 'Collegato ✓') : 'Non collegato';
   $('s-google-steps').open = !google.ready();
@@ -1216,6 +1219,7 @@ function readSettingsForm() {
     strictWake: $('s-strict').checked,
     // se dentro il testo incollato c'è un Client ID valido si tiene solo quello, ripulito
     spotifyClientId: cleanClientId($('s-spotify').value) || $('s-spotify').value.trim(),
+    groqKey: $('s-groq').value.replace(/[\s"']/g, ''),
     googleUrl: (($('s-google-url').value.match(/https:\/\/script\.google(?:usercontent)?\.com\/[^\s"'<>]+/) || [''])[0]),
   };
 }
@@ -1312,6 +1316,22 @@ $('s-report').addEventListener('click', async () => {
     : how === 'copiato' ? 'Rapporto copiato: apri la chat con Claude e incollalo.'
       : how === 'annullato' ? 'Annullato.' : 'Non riesco a copiarlo da solo: il rapporto è qui sotto, selezionalo e copialo.';
   if (how === 'manuale') $('s-diag').textContent = reportText;
+});
+
+$('s-groq-test').addEventListener('click', async () => {
+  saveSettings(readSettingsForm());
+  const btn = $('s-groq-test');
+  if (!getSettings().groqKey) { $('s-groq-msg').textContent = 'Incolla prima la chiave che inizia con gsk_.'; return; }
+  store.remove('groqCold');
+  btn.textContent = 'Provo…'; btn.disabled = true;
+  try {
+    const r = await groqSelfTest(brain);
+    $('s-groq-msg').textContent = `Funziona ✓ ${r.secs.toFixed(1)} secondi con ${r.model.replace('groq/', '')}: ${r.text}`;
+    $('s-groq-status').textContent = 'Chiave presente: le chiacchiere passano da Groq.';
+  } catch (e) {
+    $('s-groq-msg').textContent = e.kind === 'bad-key' ? 'Groq dice che la chiave non è valida: ricopiala per intera da console.groq.com/keys.' : `Non va ancora: ${e.message}`;
+  }
+  btn.textContent = 'Prova Groq'; btn.disabled = false;
 });
 
 $('s-google-copy').addEventListener('click', async () => {
@@ -1479,7 +1499,7 @@ function exportMemory() {
     memories: store.get('memories', []), diary: store.get('diary', []), lists: store.get('lists', {}),
     boards: store.get('boards', {}), reminders: store.get('reminders', []), summary: brain.summary,
     orders: store.get('orders', []), posts: store.get('posts', []), expenses: store.get('expenses', []),
-    settings: { geminiKey: s.geminiKey, spotifyClientId: s.spotifyClientId, place: s.place, wakeWords: s.wakeWords, googleUrl: s.googleUrl, googleSecret: s.googleSecret },
+    settings: { geminiKey: s.geminiKey, groqKey: s.groqKey, spotifyClientId: s.spotifyClientId, place: s.place, wakeWords: s.wakeWords, googleUrl: s.googleUrl, googleSecret: s.googleSecret },
   };
   const bytes = new TextEncoder().encode(JSON.stringify(data));
   let bin = '';
@@ -1516,7 +1536,7 @@ function importMemory(code) {
   const cur = getSettings();
   const inc = data.settings || {};
   saveSettings({
-    geminiKey: cur.geminiKey || inc.geminiKey || '', spotifyClientId: cur.spotifyClientId || inc.spotifyClientId || '',
+    geminiKey: cur.geminiKey || inc.geminiKey || '', groqKey: cur.groqKey || inc.groqKey || '', spotifyClientId: cur.spotifyClientId || inc.spotifyClientId || '',
     place: cur.place || inc.place || '', wakeWords: cur.wakeWords || inc.wakeWords || '',
     // il ponte Google va con il suo codice segreto: si prendono insieme o niente
     ...(!cur.googleUrl && inc.googleUrl && inc.googleSecret ? { googleUrl: inc.googleUrl, googleSecret: inc.googleSecret } : {}),

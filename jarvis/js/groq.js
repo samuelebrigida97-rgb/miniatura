@@ -6,7 +6,20 @@ import { logError } from './brain.js';
 
 const URL_GROQ = 'https://api.groq.com/openai/v1/chat/completions';
 // ognuno ha il suo limite gratuito al minuto: se uno è pieno si passa al successivo
-const MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'meta-llama/llama-4-maverick-17b-128e-instruct', 'meta-llama/llama-4-scout-17b-16e-instruct', 'llama-3.1-8b-instant'];
+const MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'];
+// A Groq vanno solo gli strumenti di tutti i giorni (richiesta piccola = veloce e dentro i limiti gratuiti).
+// Per tutto il resto Groq passa la mano a Gemini con passa_oltre.
+const CORE = new Set(['meteo', 'cerca_sul_web', 'dove_sono', 'imposta_citta', 'cerca_nei_ricordi', 'apri_sul_tablet', 'vai_a_riposo',
+  'crea_promemoria', 'elenca_promemoria', 'cancella_promemoria', 'lista_aggiungi', 'lista_leggi', 'lista_rimuovi', 'ricorda',
+  'spotify_riproduci', 'spotify_comando', 'spotify_cosa_suona', 'termina_conversazione']);
+const HANDOFF = {
+  type: 'function',
+  function: {
+    name: 'passa_oltre',
+    description: 'Chiamalo SUBITO, senza dire niente, se la richiesta riguarda posta o mail, agenda e appuntamenti, foto o documenti del Drive, 3B Studio (ordini, clienti, Instagram, conti, spese), brainstorming o idee salvate, dimenticare un ricordo, o qualcosa che non sai fare con gli altri strumenti.',
+    parameters: { type: 'object', properties: {} },
+  },
+};
 const short = (s, n) => { s = String(s || ''); return s.length > n ? `${s.slice(0, n)}…` : s; };
 const PRIVATE = /^(mail_|drive_|mostra_file|agenda$|crea_evento|riepilogo_giornata)/;
 
@@ -46,7 +59,7 @@ function schema(s) {
 }
 
 function toolsOf(body) {
-  return (body.tools?.[0]?.functionDeclarations || []).map((d) => ({
+  return (body.tools?.[0]?.functionDeclarations || []).filter((d) => CORE.has(d.name)).map((d) => ({
     type: 'function',
     function: { name: d.name, description: short(String(d.description || '').split(/(?<=\.)\s/)[0], 120), parameters: d.parameters ? schema(d.parameters) : { type: 'object', properties: {} } },
   }));
@@ -188,21 +201,25 @@ export async function groqGenerate(brain, body, { onText } = {}) {
     max_completion_tokens: 1200,
   };
   const tools = toolsOf(body);
+  if (body.tools) tools.push(HANDOFF);
   if (tools.length) { req.tools = tools; req.tool_choice = 'auto'; }
   const noReasoning = store.get('groqNoReasoning', {});
   let last;
   for (const model of MODELS) {
     if (cold()[model] > Date.now()) continue;
-    const r = /gpt-oss/.test(model) && !noReasoning[model] ? { ...req, reasoning_effort: 'low', include_reasoning: false } : req;
+    const r = noReasoning[model] ? req
+      : /gpt-oss/.test(model) ? { ...req, reasoning_effort: 'low', include_reasoning: false }
+        : /qwen/.test(model) ? { ...req, reasoning_effort: 'none', reasoning_format: 'hidden' } : req;
     const t0 = Date.now();
     try {
       const out = await call(brain, model, r, { onText, firstMs: 4000 });
+      if (out.parts.some((p) => p.functionCall?.name === 'passa_oltre')) throw new GroqError('handoff', 'passa a Gemini');
       brain.lastModel = `groq/${model}`;
       brain.lastGroqMs = Date.now() - t0;
       return out;
     } catch (e) {
       if (e.kind === 'no-reasoning') { noReasoning[model] = true; store.set('groqNoReasoning', noReasoning); }
-      if (e.kind === 'cancelled' || e.kind === 'bad-key' || e.spoken) throw e;
+      if (e.kind === 'cancelled' || e.kind === 'bad-key' || e.kind === 'handoff' || e.spoken) throw e;
       logError(`groq ${model}: ${e.kind} ${String(e.message).slice(0, 120)}`);
       if (e.kind === 'quota') cool(model, Math.min(Number(e.message) * 1000 || 30000, 120000));
       else if (e.kind === 'model') cool(model, 24 * 3600e3);

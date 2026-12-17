@@ -101,7 +101,7 @@ ${summary ? `- Riassunto della parte precedente di questa conversazione: ${summa
 // e meno testo vuol dire anche risposta più rapida (come nel progetto del video).
 function systemPromptLite({ summary, extra, rules, query }) {
   const now = new Date();
-  const memories = pickMemories(query).slice(0, 12).map((m) => String(m).slice(0, 160));
+  const memories = pickMemories(query).slice(0, 8).map((m) => String(m).slice(0, 120));
   const geo = store.get('geo', null);
   return `Sei JARVIS, l'intelligenza artificiale che vive nel tablet del Signore, ispirata al JARVIS di Tony Stark ma con un carattere tuo: curioso, ironia asciutta, diretto. Lo chiami Signore e gli dai del tu, da amico. Non sei servile né adulatore: se un'idea ha un punto debole lo dici con garbo e proponi un'alternativa. Niente frasi da assistente ("Certo!", "Ottima domanda").
 Tutto viene letto ad alta voce: niente markdown, elenchi, emoji o link; numeri e orari scritti come si dicono. Breve per le cose semplici (una-tre frasi), più ampio solo se serve. Il testo arriva dal riconoscimento vocale: interpreta con buon senso. Se vedi "[interrotto dal Signore…]" rispondi solo a ciò che dice ora.
@@ -496,7 +496,8 @@ export class Brain {
       } catch (e) {
         if (e.kind === 'cancelled') throw new BrainError('cancelled');
         if (e.spoken) throw Object.assign(new BrainError('overloaded', `groq: ${e.message}`), { spoken: true });
-        logError(`groq: ${e.kind} ${String(e.message).slice(0, 150)}`);
+        if (e.kind !== 'handoff') logError(`groq: ${e.kind} ${String(e.message).slice(0, 150)}`);
+        this.groqSkip = e.kind === 'handoff' ? 'passato a Gemini (posta, Drive, 3B…)' : `errore ${e.kind}`;
       }
     }
     if (!store.get('models', null) && !getSettings().geminiModel) {
@@ -652,7 +653,7 @@ export class Brain {
       for (let step = 0; step < 8; step++) {
         const deep = !!this.brainstorm; // può attivarsi a metà, appena parte il brainstorming
         const ctxNow = { summary: this.summary, extra: this.extraContext ? this.extraContext() : '', rules: this.extraRules ? this.extraRules(text) : '', query: text };
-        this.liteSystem = systemPromptLite(ctxNow);
+        this.liteSystem = systemPromptLite({ ...ctxNow, rules: '' });
         const body = {
           systemInstruction: { parts: [{ text: systemPrompt({ brainstorm: this.brainstorm, summary: this.summary, extra: this.extraContext ? this.extraContext() : '', rules: this.extraRules ? this.extraRules(text) : '', query: text }) }] },
           contents: this.trimmedHistory(),

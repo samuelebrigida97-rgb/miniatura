@@ -429,18 +429,28 @@ export class Brain {
 
   // Una richiesta a un modello, con il ragionamento acceso (o spento se quel modello non lo supporta).
   async attempt(model, body, { isDeep, stream, onThought, onText, claim, ctl }) {
-    let thinking = true;
-    for (;;) {
-      // ragionamento leggero nelle chiacchiere, profondo in brainstorming
-      const b = thinking ? { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: { includeThoughts: true, thinkingLevel: isDeep ? 'high' : 'low' } } } : body;
+    // Ragionamento al minimo nelle chiacchiere (risposta molto più rapida), profondo in brainstorming.
+    // Se un modello non accetta un livello si scende al successivo; l'ultimo tentativo è senza impostazioni.
+    // Il livello rifiutato si ricorda per modello, così il tentativo a vuoto si paga una volta sola.
+    const refused = store.get('thinkRefused', {});
+    const levels = (isDeep ? ['high', null] : ['minimal', 'low', 'budget0', null]).filter((l) => l === null || !(refused[model] || []).includes(l));
+    for (const level of levels) {
+      // budget0 = i modelli più vecchi (2.5), che il ragionamento lo spengono così
+      const cfg = level === 'budget0' ? { thinkingBudget: 0 } : { includeThoughts: isDeep, thinkingLevel: level };
+      const b = level ? { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: cfg } } : body;
       try {
         if (stream) return await this.streamCall(model, b, { onThought, onText, firstMs: isDeep ? 45000 : 9000, claim, ctl });
         return { parts: await this.simpleCall(model, b) };
       } catch (e) {
-        if (e.kind === 'no-thinking' && thinking) { thinking = false; continue; }
+        if (e.kind === 'no-thinking' && level) {
+          refused[model] = [...new Set([...(refused[model] || []), level])];
+          store.set('thinkRefused', refused);
+          continue;
+        }
         throw e;
       }
     }
+    throw new BrainError('model', `${model}: nessuna impostazione accettata`);
   }
 
   // Chiede la risposta ai modelli della catena. Parte dal migliore; se entro pochi secondi non dà
@@ -599,9 +609,9 @@ export class Brain {
       for (let step = 0; step < 8; step++) {
         const deep = !!this.brainstorm; // può attivarsi a metà, appena parte il brainstorming
         const body = {
-          systemInstruction: { parts: [{ text: systemPrompt({ brainstorm: this.brainstorm, summary: this.summary, extra: this.extraContext ? this.extraContext() : '', rules: this.extraRules ? this.extraRules() : '', query: text }) }] },
+          systemInstruction: { parts: [{ text: systemPrompt({ brainstorm: this.brainstorm, summary: this.summary, extra: this.extraContext ? this.extraContext() : '', rules: this.extraRules ? this.extraRules(text) : '', query: text }) }] },
           contents: this.trimmedHistory(),
-          tools: [{ functionDeclarations: declarations }],
+          tools: [{ functionDeclarations: this.toolsFor ? this.toolsFor(text) : declarations }],
           generationConfig: { temperature: deep ? 1 : 0.85 },
         };
         let out;

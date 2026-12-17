@@ -3,14 +3,14 @@ import { store, getSettings, saveSettings } from './store.js';
 import { NeuralCore } from './neural.js';
 import { Ears, Mouth } from './voice.js';
 import { Brain, BrainError, logError } from './brain.js';
-import { createHandlers, bindBrain, reminders, getWeather, weatherText, locate, knownLocation } from './tools.js';
+import { createHandlers, baseDeclarations, bindBrain, reminders, getWeather, weatherText, locate, knownLocation } from './tools.js';
 import { spotify, redirectUri, cleanClientId, clientIdProblem } from './spotify.js';
 import { seedMemories } from './seed.js';
 import { BargeIn, bargeMode } from './bargein.js';
 import { google } from './google.js';
 import { ponteScript } from './ponte-google.gs.js';
 import { mountVisore, visoreCommand, visoreImage, visoreContext } from './visore.js';
-import { extraPrompt, openOrders, postsToday, conti, daysTo, dueLabel, todayISO, normEvent, hhmm } from './extra.js';
+import { extraPrompt, extraFor, activeGroups, openOrders, postsToday, conti, daysTo, dueLabel, todayISO, normEvent, hhmm } from './extra.js';
 import { IOS, ANDROID, MOBILE, IOS_OTHER_BROWSER, SAMSUNG_BROWSER, STANDALONE, deviceName, chromeLink } from './platform.js';
 
 seedMemories();
@@ -36,7 +36,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.0';
+const JARVIS_VERSION = '4.1';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -356,7 +356,13 @@ async function resumePendingPlay() {
 }
 const brain = new Brain(handlers);
 brain.imageNow = visoreImage; // la foto aperta nel visore accompagna la domanda: Jarvis la vede
-brain.extraRules = () => extraPrompt({ visore: visoreContext() });
+// solo gli strumenti che servono a questa frase: meno da leggere per Gemini, risposta più rapida
+const groupsNow = (text) => activeGroups(text, {
+  visore: !!visoreContext(),
+  used: brain.history.slice(-40).flatMap((m) => (m.parts || []).map((p) => p.functionCall && p.functionCall.name).filter(Boolean)),
+});
+brain.toolsFor = (text) => [...baseDeclarations, ...extraFor(groupsNow(text))];
+brain.extraRules = (text) => extraPrompt({ visore: visoreContext(), groups: groupsNow(text) });
 bindBrain(brain);
 
 // ---------- interruzione ----------
@@ -937,17 +943,17 @@ function refreshToday() {
     return li(`${when} · ${e.titolo}`, e._ms - now < 3600e3 && e._ms > now ? 'hot' : '');
   }));
   const g = google.ready();
-  $('today-agenda-label').hidden = !g;
   $('today-agenda').hidden = !g;
-  $('today-mail').textContent = !g ? '' : today.error ? `Google: ${today.error}` : today.unread === null ? '' : today.unread ? `${today.unread} mail da leggere` : soon.length ? 'Posta in ordine' : 'Niente in agenda · posta in ordine';
+  // finché Google non è collegato, il pannello dice come farlo invece di restare vuoto
+  $('today-mail').textContent = !g ? 'Posta, agenda e Drive: da collegare in ⚙ → Google' : today.error ? `Google: ${today.error}` : today.unread === null ? '' : today.unread ? `${today.unread} mail da leggere` : soon.length ? 'Posta in ordine' : 'Niente in agenda · posta in ordine';
   const open = openOrders();
   const rows = open.slice(0, 3).map((o) => { const d = daysTo(o.consegna); return li(`${o.cliente} · ${o.prodotto}${d !== null ? ` · ${dueLabel(d)}` : ''}`, d !== null && d <= 2 ? 'hot' : ''); });
   const ps = postsToday(); if (ps.length) rows.push(li(`Instagram oggi: ${ps.map((p) => p.tipo).join(', ')}`));
+  if (!rows.length) rows.push(li('Nessun ordine aperto · dimmi «nuovo ordine»'));
   $('today-3b').replaceChildren(...rows);
-  $('today-3b-label').hidden = !rows.length;
   const m = conti(todayISO().slice(0, 7));
   $('today-month').textContent = m.incassato || m.spese ? `Mese: incassati ${Math.round(m.incassato)} €, spese ${Math.round(m.spese)} €` : '';
-  $('today').hidden = !(g || rows.length || $('today-month').textContent);
+  $('today').hidden = false;
   sys('sys-google', g && !today.error, g && !!today.error);
 }
 

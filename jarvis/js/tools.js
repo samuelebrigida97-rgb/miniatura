@@ -204,7 +204,7 @@ export function bindBrain(brain) { brainRef = brain; }
 
 const S = (type, description, extra = {}) => ({ type, description, ...extra });
 
-const baseDeclarations = [
+export const baseDeclarations = [
   {
     name: 'meteo',
     description: 'Meteo attuale e previsioni per 3 giorni. Senza luogo usa la posizione reale del tablet (GPS).',

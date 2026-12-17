@@ -2,9 +2,12 @@
 // Groq parla il formato di OpenAI: qui si traduce avanti e indietro dal formato di Gemini che usa il resto di Jarvis.
 // Posta, agenda, Drive e foto restano a Gemini: i dati privati del Signore non passano da Groq.
 import { store, getSettings } from './store.js';
+import { logError } from './brain.js';
 
 const URL_GROQ = 'https://api.groq.com/openai/v1/chat/completions';
-const MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'llama-3.3-70b-versatile'];
+// ognuno ha il suo limite gratuito al minuto: se uno è pieno si passa al successivo
+const MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'meta-llama/llama-4-maverick-17b-128e-instruct', 'meta-llama/llama-4-scout-17b-16e-instruct', 'llama-3.1-8b-instant'];
+const short = (s, n) => { s = String(s || ''); return s.length > n ? `${s.slice(0, n)}…` : s; };
 const PRIVATE = /^(mail_|drive_|mostra_file|agenda$|crea_evento|riepilogo_giornata)/;
 
 export class GroqError extends Error {
@@ -34,6 +37,7 @@ function schema(s) {
   const out = {};
   for (const [k, v] of Object.entries(s)) {
     if (k === 'type') out.type = String(v).toLowerCase();
+    else if (k === 'description') out.description = short(v, 60);
     else if (k === 'properties') out.properties = Object.fromEntries(Object.entries(v).map(([n, p]) => [n, schema(p)]));
     else if (k === 'items') out.items = schema(v);
     else out[k] = v;
@@ -44,20 +48,25 @@ function schema(s) {
 function toolsOf(body) {
   return (body.tools?.[0]?.functionDeclarations || []).map((d) => ({
     type: 'function',
-    function: { name: d.name, description: d.description || '', parameters: d.parameters ? schema(d.parameters) : { type: 'object', properties: {} } },
+    function: { name: d.name, description: short(String(d.description || '').split(/(?<=\.)\s/)[0], 120), parameters: d.parameters ? schema(d.parameters) : { type: 'object', properties: {} } },
   }));
 }
 
-function messagesOf(body) {
+function messagesOf(body, lite) {
   const msgs = [];
-  const sys = body.systemInstruction?.parts?.map((p) => p.text).join('\n');
+  const sys = lite || body.systemInstruction?.parts?.map((p) => p.text).join('\n');
   if (sys) msgs.push({ role: 'system', content: sys });
   let n = 0;
   const pending = []; // chiamate in attesa di risposta: { id, name }
-  for (const c of body.contents || []) {
+  // solo le ultime battute: si parte da una domanda del Signore, così il filo resta coerente
+  let all = body.contents || [];
+  let from = Math.max(0, all.length - 8);
+  while (from > 0 && !(all[from].role === 'user' && all[from].parts?.some((p) => typeof p.text === 'string'))) from--;
+  all = all.slice(from);
+  for (const c of all) {
     const parts = c.parts || [];
     if (c.role === 'model') {
-      const text = parts.filter((p) => typeof p.text === 'string' && !p.thought).map((p) => p.text).join(' ').trim();
+      const text = short(parts.filter((p) => typeof p.text === 'string' && !p.thought).map((p) => p.text).join(' ').trim(), 900);
       const calls = parts.filter((p) => p.functionCall).map((p) => {
         const id = p.functionCall.id || `j${n++}`;
         pending.push({ id, name: p.functionCall.name });
@@ -69,12 +78,12 @@ function messagesOf(body) {
         if (p.functionResponse) {
           const fr = p.functionResponse;
           const k = pending.findIndex((x) => (fr.id ? x.id === fr.id : x.name === fr.name));
-          const content = JSON.stringify(fr.response?.result ?? fr.response ?? {}).slice(0, 12000);
+          const content = short(JSON.stringify(fr.response?.result ?? fr.response ?? {}), 1200);
           if (k >= 0) { msgs.push({ role: 'tool', tool_call_id: pending[k].id, content }); pending.splice(k, 1); }
           else msgs.push({ role: 'user', content: `[risultato di ${fr.name}: ${content}]` });
         }
       }
-      const text = parts.filter((p) => typeof p.text === 'string').map((p) => p.text).join('\n').trim();
+      const text = short(parts.filter((p) => typeof p.text === 'string').map((p) => p.text).join('\n').trim(), 1500);
       if (text) msgs.push({ role: 'user', content: text });
     }
   }
@@ -115,6 +124,7 @@ async function call(brain, model, req, { onText, firstMs }) {
       const text = await res.text().catch(() => '');
       if (res.status === 401) throw new GroqError('bad-key', 'chiave Groq non valida');
       if (res.status === 429) { const s = Number(res.headers.get('retry-after')) || 60; throw new GroqError('quota', `${s}`); }
+      if (res.status === 413 || /too large|rate_limit_exceeded/i.test(text)) { const s = Number(res.headers.get('retry-after')) || 20; throw new GroqError('quota', `${s}`); }
       if (res.status === 400 && /reasoning|include_reasoning/i.test(text)) throw new GroqError('no-reasoning', text);
       if (res.status === 404 || /model_not_found|decommissioned/i.test(text)) throw new GroqError('model', text);
       throw new GroqError(res.status >= 500 ? 'overloaded' : 'http', `${res.status} ${text.slice(0, 200)}`);
@@ -173,7 +183,7 @@ async function call(brain, model, req, { onText, firstMs }) {
 // Prova i modelli di Groq dal più bravo; se nessuno va, chi chiama passa a Gemini.
 export async function groqGenerate(brain, body, { onText } = {}) {
   const req = {
-    messages: messagesOf(body),
+    messages: messagesOf(body, brain.liteSystem),
     temperature: Math.min(body.generationConfig?.temperature ?? 0.8, 1),
     max_completion_tokens: 1200,
   };
@@ -193,9 +203,10 @@ export async function groqGenerate(brain, body, { onText } = {}) {
     } catch (e) {
       if (e.kind === 'no-reasoning') { noReasoning[model] = true; store.set('groqNoReasoning', noReasoning); }
       if (e.kind === 'cancelled' || e.kind === 'bad-key' || e.spoken) throw e;
-      if (e.kind === 'quota') cool(model, Number(e.message) * 1000 || 60000);
+      logError(`groq ${model}: ${e.kind} ${String(e.message).slice(0, 120)}`);
+      if (e.kind === 'quota') cool(model, Math.min(Number(e.message) * 1000 || 30000, 120000));
       else if (e.kind === 'model') cool(model, 24 * 3600e3);
-      else if (e.kind === 'timeout' || e.kind === 'overloaded') cool(model, 5 * 60e3);
+      else if (e.kind === 'timeout' || e.kind === 'overloaded') cool(model, 60e3);
       last = e;
       if (e.kind === 'no-reasoning') { try { return await call(brain, model, req, { onText, firstMs: 6000 }); } catch (e2) { if (e2.spoken || e2.kind === 'cancelled') throw e2; last = e2; } }
     }

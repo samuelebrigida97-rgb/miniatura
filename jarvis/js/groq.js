@@ -11,12 +11,15 @@ const MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b']
 // Per tutto il resto Groq passa la mano a Gemini con passa_oltre.
 const CORE = new Set(['meteo', 'cerca_sul_web', 'dove_sono', 'imposta_citta', 'cerca_nei_ricordi', 'apri_sul_tablet', 'vai_a_riposo',
   'crea_promemoria', 'elenca_promemoria', 'cancella_promemoria', 'lista_aggiungi', 'lista_leggi', 'lista_rimuovi', 'ricorda',
-  'spotify_riproduci', 'spotify_comando', 'spotify_cosa_suona', 'termina_conversazione']);
+  'spotify_riproduci', 'spotify_comando', 'spotify_cosa_suona', 'termina_conversazione',
+  // questi Groq li può SCEGLIERE (vede solo la domanda): i risultati, privati, poi li legge solo Gemini
+  'mail_cerca', 'agenda', 'riepilogo_giornata', 'drive_cerca', 'crea_evento',
+  'brainstorming', 'salva_idea', 'leggi_idee']);
 const HANDOFF = {
   type: 'function',
   function: {
     name: 'passa_oltre',
-    description: 'Chiamalo SUBITO, senza dire niente, se la richiesta riguarda posta o mail, agenda e appuntamenti, foto o documenti del Drive, 3B Studio (ordini, clienti, Instagram, conti, spese), brainstorming o idee salvate, dimenticare un ricordo, o qualcosa che non sai fare con gli altri strumenti.',
+    description: 'Chiamalo SUBITO, senza dire niente, se per rispondere ti serve uno strumento che non hai qui: posta, agenda o Drive quando non vedi i loro strumenti, 3B Studio (ordini, clienti, Instagram, conti, spese), brainstorming o idee salvate, dimenticare un ricordo, cambiare città, foto o documenti da mostrare. Non dire mai che non puoi: passa oltre.',
     parameters: { type: 'object', properties: {} },
   },
 };
@@ -194,11 +197,11 @@ async function call(brain, model, req, { onText, firstMs }) {
 }
 
 // Prova i modelli di Groq dal più bravo; se nessuno va, chi chiama passa a Gemini.
-export async function groqGenerate(brain, body, { onText } = {}) {
+export async function groqGenerate(brain, body, { onText, deep = false } = {}) {
   const req = {
     messages: messagesOf(body, brain.liteSystem),
     temperature: Math.min(body.generationConfig?.temperature ?? 0.8, 1),
-    max_completion_tokens: 1200,
+    max_completion_tokens: deep ? 4000 : 1200,
   };
   const tools = toolsOf(body);
   if (body.tools) tools.push(HANDOFF);
@@ -208,11 +211,11 @@ export async function groqGenerate(brain, body, { onText } = {}) {
   for (const model of MODELS) {
     if (cold()[model] > Date.now()) continue;
     const r = noReasoning[model] ? req
-      : /gpt-oss/.test(model) ? { ...req, reasoning_effort: 'low', include_reasoning: false }
+      : /gpt-oss/.test(model) ? { ...req, reasoning_effort: deep ? 'high' : 'low', include_reasoning: false }
         : /qwen/.test(model) ? { ...req, reasoning_effort: 'none', reasoning_format: 'hidden' } : req;
     const t0 = Date.now();
     try {
-      const out = await call(brain, model, r, { onText, firstMs: 4000 });
+      const out = await call(brain, model, r, { onText, firstMs: deep ? 25000 : 4000 });
       if (out.parts.some((p) => p.functionCall?.name === 'passa_oltre')) throw new GroqError('handoff', 'passa a Gemini');
       brain.lastModel = `groq/${model}`;
       brain.lastGroqMs = Date.now() - t0;

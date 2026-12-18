@@ -16,7 +16,9 @@ export const NATURAL_VOICES = [
   ['Aoede', 'Aoede — femminile, leggera'],
 ];
 
-const STYLE = 'Leggi in italiano, con voce calma e raffinata da maggiordomo digitale, ironia asciutta, ritmo naturale e scorrevole, non lento. Leggi solo il testo dopo i due punti:\n';
+// Solo il testo, senza istruzioni di stile: con le istruzioni il modello rischia di leggerle ad alta voce
+// (provato: 5 secondi di audio con il testo semplice, 20-34 con le istruzioni).
+const STYLE = '';
 
 let ctx = null;
 const live = new Set(); // tutti i pezzi di audio in coda: per zittire Jarvis all'istante

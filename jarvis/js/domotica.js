@@ -52,8 +52,15 @@ async function devices(force = false) {
   if (!ha()) return [];
   if (!force && Date.now() - cache.at < 20000) return cache.list;
   const states = await haFetch('states');
-  const list = states.filter((s) => DOMAINS.includes(s.entity_id.split('.')[0]))
-    .map((s) => ({ id: s.entity_id, nome: s.attributes.friendly_name || s.entity_id, tipo: s.entity_id.split('.')[0], stato: s.state, a: s.attributes }));
+  const SENS = ['temperature', 'humidity', 'power', 'energy', 'pm25', 'carbon_dioxide'];
+  const BIN = ['door', 'window', 'opening', 'garage_door', 'motion', 'occupancy', 'smoke', 'moisture', 'gas'];
+  const list = states.filter((s) => {
+    const dom = s.entity_id.split('.')[0];
+    if (DOMAINS.includes(dom)) return true;
+    if (dom === 'sensor') return SENS.includes(s.attributes.device_class) && s.state !== 'unavailable';
+    if (dom === 'binary_sensor') return BIN.includes(s.attributes.device_class) && s.state !== 'unavailable';
+    return false;
+  }).map((s) => ({ id: s.entity_id, nome: s.attributes.friendly_name || s.entity_id, tipo: s.entity_id.split('.')[0], stato: s.state, a: s.attributes }));
   cache = { at: Date.now(), list };
   return list;
 }
@@ -70,7 +77,16 @@ function score(name, query) {
   return (hit / words.length) * 70;
 }
 
+const ALLARMI = { smoke: 'fumo', moisture: 'acqua', gas: 'gas' };
 function describe(d) {
+  if (d.tipo === 'sensor') return `${d.nome}: ${d.stato}${d.a.unit_of_measurement ? ` ${d.a.unit_of_measurement}` : ''}`;
+  if (d.tipo === 'binary_sensor') {
+    const c = d.a.device_class;
+    const on = d.stato === 'on';
+    if (['motion', 'occupancy'].includes(c)) return `${d.nome}: ${on ? 'movimento rilevato' : 'nessun movimento'}`;
+    if (ALLARMI[c]) return `${d.nome}: ${on ? `ALLARME ${ALLARMI[c]}` : 'tutto a posto'}`;
+    return `${d.nome}: ${on ? 'aperta' : 'chiusa'}`;
+  }
   const x = [`${d.nome} (${NOMI[d.tipo] || d.tipo}): ${d.stato === 'on' ? 'acceso' : d.stato === 'off' ? 'spento' : d.stato}`];
   if (d.tipo === 'light' && d.stato === 'on' && d.a.brightness) x.push(`luminosità ${Math.round(d.a.brightness / 2.55)}%`);
   if (d.tipo === 'climate') { if (d.a.current_temperature != null) x.push(`ci sono ${d.a.current_temperature} gradi`); if (d.a.temperature != null) x.push(`impostato a ${d.a.temperature}`); }
@@ -129,7 +145,7 @@ function serviceFor(d, azione, valore, colore) {
 export const homeDeclarations = [
   {
     name: 'casa_stato',
-    description: 'Elenca i dispositivi di casa (luci, prese, clima, tapparelle, scene, TV) con il loro stato, oppure lo stato di quelli che corrispondono a "cosa" (es. "soggiorno", "termostato").',
+    description: 'Stato della casa: luci, prese, clima, tapparelle, scene, TV, e sensori (temperature, umidità, consumi, porte e finestre aperte, movimento, fumo, acqua). Con "cosa" filtra per nome o stanza (es. "soggiorno", "temperature", "finestre").',
     parameters: OBJ({ cosa: { type: 'STRING', description: 'Nome o stanza, opzionale' } }),
   },
   {
@@ -151,7 +167,23 @@ export function createHomeHandlers() {
       const out = {};
       if (ha()) {
         let list = await devices(true);
-        if (cosa) { const sc = list.map((d) => [score(d.nome, cosa), d]).filter(([s]) => s >= 40).sort((a, b) => b[0] - a[0]); if (sc.length) list = sc.map(([, d]) => d); }
+        if (cosa) {
+          const n = norm(cosa);
+          const cls = (d) => d.a.device_class;
+          const CAT = [
+            [/temperatur|gradi|caldo|freddo|riscald/, (d) => cls(d) === 'temperature' || d.tipo === 'climate'],
+            [/umidit/, (d) => cls(d) === 'humidity'],
+            [/finestr|port[ae]|apert|chius/, (d) => d.tipo === 'binary_sensor' && ['door', 'window', 'opening', 'garage_door'].includes(cls(d))],
+            [/consum|corrente|watt|energia|luce elettrica/, (d) => ['power', 'energy'].includes(cls(d))],
+            [/movimento|qualcuno|presenz/, (d) => ['motion', 'occupancy'].includes(cls(d))],
+            [/luc/, (d) => d.tipo === 'light'],
+          ];
+          const cat = CAT.find(([re]) => re.test(n));
+          let pool = cat ? list.filter(cat[1]) : list;
+          const room = cat ? n.replace(cat[0], '').replace(/\b(le|i|gli|la|il|di|in|del|della|che|ci sono|com e|quali|sono)\b/g, '').trim() : n;
+          if (room) { const sc = pool.map((d) => [score(d.nome, room), d]).filter(([s]) => s >= 40).sort((x, y) => y[0] - x[0]); if (sc.length) pool = sc.map(([, d]) => d); }
+          if (pool.length) list = pool;
+        }
         out.dispositivi = list.slice(0, 40).map(describe);
       }
       const q = quick();
@@ -167,7 +199,7 @@ export function createHomeHandlers() {
       // 2) Home Assistant
       let targets = [];
       if (ha()) {
-        const list = await devices();
+        const list = (await devices()).filter((d) => DOMAINS.includes(d.tipo));
         const all = /\btutt[ei]\b/.test(norm(cosa));
         if (all) {
           const tipo = /luc/.test(norm(cosa)) ? 'light' : /tappar|tend/.test(norm(cosa)) ? 'cover' : /pres/.test(norm(cosa)) ? 'switch' : 'light';

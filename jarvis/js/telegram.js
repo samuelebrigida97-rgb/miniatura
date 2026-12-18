@@ -40,6 +40,22 @@ export async function telegramFindChat() {
   return { bot: me.username, nome: chat.first_name || '' };
 }
 
+// Messaggi in arrivo (lunga attesa: Telegram risponde appena il Signore scrive, o dopo `wait` secondi a vuoto).
+export async function telegramPoll(offset, wait = 25) {
+  return api('getUpdates', { offset, timeout: wait, allowed_updates: '["message"]' });
+}
+
+export async function telegramTyping() {
+  const { telegramChatId } = getSettings();
+  if (telegramChatId) api('sendChatAction', { chat_id: telegramChatId, action: 'typing' }).catch(() => {});
+}
+
+// Avviso anche sul telefono (promemoria, appuntamenti, mail importanti), se il Signore lo vuole.
+export function telegramAlert(text) {
+  if (!telegramReady() || getSettings().telegramAlerts === false) return;
+  telegramSend(`🔔 ${text}`).catch(() => {});
+}
+
 export const telegramDeclarations = [
   {
     name: 'invia_telegram',

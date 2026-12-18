@@ -42,6 +42,8 @@ export const DEFAULT_SETTINGS = {
   telegramToken: '',        // bot di Telegram creato con @BotFather
   telegramChatId: '',
   mailAlerts: true,
+  telegramListen: true,     // risponde ai messaggi scritti al bot (da fuori casa)
+  telegramAlerts: true,     // promemoria, appuntamenti e mail importanti anche sul telefono
   morningBrief: true,       // buongiorno automatico alla prima chiamata della mattina
   convIdleSec: 25,          // secondi di silenzio dopo i quali torna ad aspettare «Jarvis»         // annuncia a voce le mail nuove (di giorno)
   googleUrl: '',            // indirizzo del ponte Google (Apps Script) per Gmail, Calendar e Drive

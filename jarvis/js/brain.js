@@ -4,7 +4,7 @@ import { store, getSettings } from './store.js';
 import { declarations } from './tools.js';
 import { pickMemories, pickDiary } from './recall.js';
 import { EXTRA_CONFIRM } from './extra.js';
-import { groqWhy, groqGenerate } from './groq.js';
+import { groqWhy, groqGenerate, groqSearch } from './groq.js';
 import { homePrompt } from './domotica.js';
 
 const BASE = 'https://generativelanguage.googleapis.com/v1beta';
@@ -877,6 +877,10 @@ export class Brain {
 
   // Ricerca web con Google Search integrato in Gemini.
   async search(query) {
+    // prima Groq (ricerca integrata, ~2 secondi, gratis); se non c'è o non va, la ricerca Google di Gemini
+    if (getSettings().groqKey) {
+      try { return await groqSearch(query); } catch (e) { logError(`ricerca groq: ${e.message}`); }
+    }
     let parts;
     try {
       ({ parts } = await this.generate({

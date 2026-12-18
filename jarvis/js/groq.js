@@ -243,3 +243,39 @@ export async function groqSelfTest(brain) {
   const out = await groqGenerate(brain, { contents: [{ role: 'user', parts: [{ text: 'Prova tecnica: rispondi solo "Cervello veloce operativo, Signore."' }] }] });
   return { text: out.parts.map((p) => p.text || '').join(' ').trim(), secs: (Date.now() - t0) / 1000, model: brain.lastModel };
 }
+
+// Ricerca sul web con lo strumento integrato di Groq (browser_search sui modelli gpt-oss): gratis con la stessa chiave.
+// La domanda arriva già ripulita dal cervello: niente dati personali nelle ricerche.
+export async function groqSearch(query) {
+  const key = getSettings().groqKey;
+  if (!key) throw new GroqError('bad-key', 'manca la chiave');
+  const today = new Date().toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' });
+  let last;
+  for (const model of ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 15000);
+    try {
+      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST', signal: ctl.signal,
+        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: 'system', content: `Oggi è il ${today}. Cerca sul web e riassumi in italiano, in modo conciso e fattuale, con le date quando contano. Niente link né citazioni tra parentesi.` },
+            { role: 'user', content: String(query).slice(0, 400) },
+          ],
+          tools: [{ type: 'browser_search' }], tool_choice: 'required',
+          reasoning_effort: 'low', max_completion_tokens: 1500,
+        }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { last = new Error(`${r.status} ${j.error?.message || ''}`.slice(0, 160)); continue; }
+      const txt = String(j.choices?.[0]?.message?.content || '').replace(/【[^】]*】/g, '').replace(/\[\d+\]/g, '').trim();
+      if (txt) return txt;
+      last = new Error('risposta vuota');
+    } catch (e) {
+      last = e.name === 'AbortError' ? new Error('tempo scaduto') : e;
+    } finally { clearTimeout(t); }
+  }
+  throw last || new Error('ricerca non riuscita');
+}

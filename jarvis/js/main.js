@@ -8,6 +8,7 @@ import { spotify, redirectUri, cleanClientId, clientIdProblem } from './spotify.
 import { seedMemories } from './seed.js';
 import { BargeIn, bargeMode } from './bargein.js';
 import { google } from './google.js';
+import { NATURAL_VOICES } from './vocenaturale.js';
 import { groqSelfTest } from './groq.js';
 import { ponteScript } from './ponte-google.gs.js';
 import { mountVisore, visoreCommand, visoreImage, visoreContext } from './visore.js';
@@ -37,7 +38,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.7';
+const JARVIS_VERSION = '4.8';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -1107,6 +1108,11 @@ $('typer').addEventListener('submit', (ev) => {
 // ---------- impostazioni ----------
 
 function fillVoices() {
+  const nat = $('s-natural-name');
+  const s0 = getSettings();
+  nat.innerHTML = '';
+  NATURAL_VOICES.forEach(([id, label]) => nat.add(new Option(label, id, false, id === (s0.naturalVoiceName || 'Charon'))));
+  $('s-natural').checked = s0.naturalVoice !== false;
   const sel = $('s-voice');
   const voices = mouth.italianVoices();
   const { voiceName } = getSettings();
@@ -1212,6 +1218,8 @@ function readSettingsForm() {
     geminiKey: $('s-key').value.replace(/[\s"']/g, ''),
     geminiModel: $('s-model').value.trim(),
     voiceName: $('s-voice').value,
+    naturalVoice: $('s-natural').checked,
+    naturalVoiceName: $('s-natural-name').value || 'Charon',
     rate: Number($('s-rate').value),
     pitch: Number($('s-pitch').value),
     place: $('s-city').value.trim(),

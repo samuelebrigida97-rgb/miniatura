@@ -24,6 +24,8 @@ export const DEFAULT_SETTINGS = {
   geminiKey: '',
   geminiModel: '',          // vuoto = scelta automatica
   voiceName: '',
+  naturalVoice: true,       // voce naturale di Gemini (in diretta); se non va, si usa quella del dispositivo
+  naturalVoiceName: 'Charon',
   rate: 1.05,
   pitch: 0.95,
   place: '',                // città scritta a mano; vuoto = posizione automatica (GPS)

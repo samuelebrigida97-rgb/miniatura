@@ -1,4 +1,5 @@
 // Udito (riconoscimento vocale) e voce (sintesi) usando le API del browser: gratis, niente server.
+import { naturalReady, prepare, play, cancelJob, stopNatural, unlockNatural } from './vocenaturale.js';
 import { getSettings } from './store.js';
 import { IOS, ANDROID, MOBILE } from './platform.js';
 
@@ -179,6 +180,7 @@ export class Mouth {
   // Da chiamare DENTRO un tocco dell'utente: iPhone e alcuni Android lasciano parlare la pagina
   // solo se la prima frase parte nell'istante del tocco. Una frase muta "sblocca" la voce.
   unlock() {
+    unlockNatural();
     if (!this.synth || this.unlocked || this.speaking) return;
     try {
       const u = new SpeechSynthesisUtterance(' ');
@@ -235,8 +237,8 @@ export class Mouth {
   // Voce "in diretta": si possono passare pezzi di testo mentre arrivano (push) e Jarvis
   // comincia a parlare alla prima frase completa, senza aspettare tutta la risposta.
   stream() {
-    if (!this.synth) return { push() {}, end: () => Promise.resolve() };
-    const wasBusy = this.synth.speaking || this.synth.pending;
+    if (!this.synth && !naturalReady()) return { push() {}, end: () => Promise.resolve() };
+    const wasBusy = this.synth ? (this.synth.speaking || this.synth.pending) : false;
     this.cancel();
     try { this.synth.resume(); } catch { /* ignore */ } // Android a volte resta "in pausa"
     const token = ++this._token;
@@ -250,6 +252,7 @@ export class Mouth {
     let ended = false;
     let playing = false;
     let started = false;
+    let started2 = false;
     let resolveEnd;
     const done = new Promise((r) => { resolveEnd = r; });
     const finish = () => {
@@ -257,7 +260,27 @@ export class Mouth {
       resolveEnd();
     };
 
+    // voce naturale (Gemini): ogni pezzo si prepara in anticipo, mentre suona quello prima
+    let ahead = null;
+    const natural = naturalReady();
+    const utterNatural = (piece, job, next) => {
+      play(job, { isCurrent: () => token === this._token, onStart: () => { this.lastProblem = ''; this.onSpeak?.(piece); } })
+        .then(next)
+        .catch(() => { if (token === this._token) utterDevice(piece, next); else next(); });
+    };
     const utter = (piece, next) => {
+      if (natural && naturalReady()) {
+        const job = ahead && ahead.piece === piece ? ahead.job : prepare(piece);
+        if (ahead && ahead.piece !== piece) cancelJob(ahead.job);
+        ahead = null;
+        utterNatural(piece, job, next);
+        return;
+      }
+      if (ahead) { cancelJob(ahead.job); ahead = null; }
+      utterDevice(piece, next);
+    };
+    const utterDevice = (piece, next) => {
+      if (!this.synth) { next(); return; }
       let guard;
       try {
         const u = new SpeechSynthesisUtterance(piece);
@@ -290,13 +313,29 @@ export class Mouth {
     };
 
     const pump = () => {
-      if (token !== this._token) return resolveEnd(); // interrotto
+      if (token !== this._token) { if (ahead) { cancelJob(ahead.job); ahead = null; } return resolveEnd(); } // interrotto
       if (playing) return;
-      if (!queue.length) { if (ended) finish(); return; }
-      let piece = queue.shift();
-      while (queue.length && `${piece} ${queue[0]}`.length <= 180) piece += ` ${queue.shift()}`;
+      if (!queue.length && !ahead) { if (ended) finish(); return; }
+      let piece;
+      if (ahead) piece = ahead.piece;
+      else {
+        piece = queue.shift();
+        // con la voce naturale: la prima frase da sola (parte prima), poi pezzi più lunghi (meno richieste)
+        const max = natural ? (started2 ? 320 : 0) : 180;
+        while (queue.length && `${piece} ${queue[0]}`.length <= max) piece += ` ${queue.shift()}`;
+      }
+      started2 = true;
       playing = true;
       utter(piece, () => { playing = false; pump(); });
+      maybeAhead(ended);
+    };
+    // intanto si prepara il pezzo dopo, appena c'è abbastanza testo (o la risposta è finita)
+    const maybeAhead = (final) => {
+      if (!natural || !playing || ahead || !queue.length) return;
+      if (!final && queue.join(' ').length < 160) return;
+      let nextPiece = queue.shift();
+      while (queue.length && `${nextPiece} ${queue[0]}`.length <= 320) nextPiece += ` ${queue.shift()}`;
+      ahead = { piece: nextPiece, job: prepare(nextPiece) };
     };
     const kick = () => {
       // dopo un cancel() Android ha bisogno di un attimo, o si mangia la prima frase
@@ -327,18 +366,20 @@ export class Mouth {
         buf += delta;
         split(false);
         if (queue.length) kick();
+        maybeAhead(false);
       },
       end: () => {
         split(true);
         ended = true;
         kick();
+        maybeAhead(true);
         return done;
       },
     };
   }
 
   speak(text) {
-    if (!this.synth || !text) return Promise.resolve();
+    if ((!this.synth && !naturalReady()) || !text) return Promise.resolve();
     const s = this.stream();
     s.push(text);
     return s.end();
@@ -352,6 +393,7 @@ export class Mouth {
 
   cancel() {
     this._token++;
+    stopNatural();
     if (this.synth) this.synth.cancel();
     if (this.speaking) {
       this.speaking = false;

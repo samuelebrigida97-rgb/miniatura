@@ -152,7 +152,12 @@
 
       <fieldset>
         <legend>Voce</legend>
-        <label>Voce italiana
+        <label class="check"><input id="s-natural" type="checkbox"> Voce naturale (Gemini, gratis): parla come una persona vera</label>
+        <label>Voce naturale
+          <select id="s-natural-name"></select>
+        </label>
+        <p class="help">Se la voce naturale è lenta o finisce il credito gratuito del giorno, Jarvis usa da solo quella del dispositivo qui sotto.</p>
+        <label>Voce del dispositivo (riserva)
           <select id="s-voice"></select>
         </label>
         <label>Velocità <span id="s-rate-v"></span>
@@ -319,7 +324,7 @@
       setTimeout(function () { if (!window.__jarvisReady) show('il programma non si è avviato (file non caricati: prova a ricaricare la pagina)'); }, 6000);
     })();
   </script>
-  <script type="importmap" id="versioni">{"imports":{"./js/bargein.js":"./js/bargein.js?v=4.7","./js/brain.js":"./js/brain.js?v=4.7","./js/extra.js":"./js/extra.js?v=4.7","./js/google.js":"./js/google.js?v=4.7","./js/groq.js":"./js/groq.js?v=4.7","./js/main.js":"./js/main.js?v=4.7","./js/neural.js":"./js/neural.js?v=4.7","./js/platform.js":"./js/platform.js?v=4.7","./js/ponte-google.gs.js":"./js/ponte-google.gs.js?v=4.7","./js/recall.js":"./js/recall.js?v=4.7","./js/seed.js":"./js/seed.js?v=4.7","./js/spotify.js":"./js/spotify.js?v=4.7","./js/store.js":"./js/store.js?v=4.7","./js/tools.js":"./js/tools.js?v=4.7","./js/visore.js":"./js/visore.js?v=4.7","./js/voice.js":"./js/voice.js?v=4.7"}}</script>
-  <script type="module" src="js/main.js?v=4.7"></script>
+  <script type="importmap" id="versioni">{"imports":{"./js/bargein.js":"./js/bargein.js?v=4.8","./js/brain.js":"./js/brain.js?v=4.8","./js/extra.js":"./js/extra.js?v=4.8","./js/google.js":"./js/google.js?v=4.8","./js/groq.js":"./js/groq.js?v=4.8","./js/main.js":"./js/main.js?v=4.8","./js/neural.js":"./js/neural.js?v=4.8","./js/platform.js":"./js/platform.js?v=4.8","./js/ponte-google.gs.js":"./js/ponte-google.gs.js?v=4.8","./js/recall.js":"./js/recall.js?v=4.8","./js/seed.js":"./js/seed.js?v=4.8","./js/spotify.js":"./js/spotify.js?v=4.8","./js/store.js":"./js/store.js?v=4.8","./js/tools.js":"./js/tools.js?v=4.8","./js/visore.js":"./js/visore.js?v=4.8","./js/vocenaturale.js":"./js/vocenaturale.js?v=4.8","./js/voice.js":"./js/voice.js?v=4.8"}}</script>
+  <script type="module" src="js/main.js?v=4.8"></script>
 </body>
 </html>

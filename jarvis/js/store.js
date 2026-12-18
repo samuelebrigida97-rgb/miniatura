@@ -39,6 +39,9 @@ export const DEFAULT_SETTINGS = {
   haUrl: '',                // domotica: indirizzo https di Home Assistant
   haToken: '',              // token di accesso a lungo termine di Home Assistant
   casaComandi: '',          // comandi rapidi: una riga "nome = https://..." per ciascuno
+  telegramToken: '',        // bot di Telegram creato con @BotFather
+  telegramChatId: '',
+  mailAlerts: true,         // annuncia a voce le mail nuove (di giorno)
   googleUrl: '',            // indirizzo del ponte Google (Apps Script) per Gmail, Calendar e Drive
   googleSecret: '',         // codice segreto condiviso con il ponte
 };

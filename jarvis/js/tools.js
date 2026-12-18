@@ -4,6 +4,7 @@ import { spotify } from './spotify.js';
 import { searchEverything } from './recall.js';
 import { extraDeclarations, createExtraHandlers } from './extra.js';
 import { homeDeclarations, createHomeHandlers } from './domotica.js';
+import { telegramDeclarations, createTelegramHandlers } from './telegram.js';
 
 const WMO = {
   0: 'sereno', 1: 'prevalentemente sereno', 2: 'parzialmente nuvoloso', 3: 'coperto',
@@ -356,7 +357,7 @@ export const baseDeclarations = [
   },
 ];
 
-baseDeclarations.push(...homeDeclarations);
+baseDeclarations.push(...homeDeclarations, ...telegramDeclarations);
 export const declarations = [...baseDeclarations, ...extraDeclarations];
 
 // ---------- esecuzione ----------
@@ -365,6 +366,7 @@ export function createHandlers(ctx) {
   return {
     ...createExtraHandlers(ctx),
     ...createHomeHandlers(),
+    ...createTelegramHandlers(),
     async meteo({ luogo }) {
       const w = await getWeather(luogo);
       delete w._code;

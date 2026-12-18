@@ -14,7 +14,7 @@ const CORE = new Set(['meteo', 'cerca_sul_web', 'dove_sono', 'imposta_citta', 'c
   'spotify_riproduci', 'spotify_comando', 'spotify_cosa_suona', 'termina_conversazione',
   // questi Groq li può SCEGLIERE (vede solo la domanda): i risultati, privati, poi li legge solo Gemini
   'mail_cerca', 'agenda', 'riepilogo_giornata', 'drive_cerca', 'crea_evento',
-  'brainstorming', 'salva_idea', 'leggi_idee', 'casa_stato', 'casa_comando']);
+  'brainstorming', 'salva_idea', 'leggi_idee', 'casa_stato', 'casa_comando', 'invia_telegram']);
 const HANDOFF = {
   type: 'function',
   function: {

@@ -10,6 +10,7 @@ import { BargeIn, bargeMode } from './bargein.js';
 import { google } from './google.js';
 import { NATURAL_VOICES } from './vocenaturale.js';
 import { homeTest, homeReady } from './domotica.js';
+import { telegramFindChat, telegramReady } from './telegram.js';
 import { groqSelfTest } from './groq.js';
 import { ponteScript, PONTE_VERSIONE } from './ponte-google.gs.js';
 import { mountVisore, visoreCommand, visoreImage, visoreContext } from './visore.js';
@@ -39,7 +40,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.11';
+const JARVIS_VERSION = '4.12';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -1224,6 +1225,9 @@ function openSettings() {
   $('s-spotify-connect').textContent = spotify.isConnected() ? 'Scollega' : 'Collega Spotify';
   $('s-groq').value = s.groqKey || '';
   $('s-groq-status').textContent = s.groqKey ? 'Chiave presente: le chiacchiere passano da Groq.' : 'Non collegato: per ora risponde solo Gemini, più lento.';
+  $('s-tg-token').value = s.telegramToken || '';
+  $('s-tg-status').textContent = telegramReady() ? 'Collegato ✓' : 'Non collegato.';
+  $('s-mail-alerts').checked = s.mailAlerts !== false;
   $('s-ha-url').value = s.haUrl || '';
   $('s-ha-token').value = s.haToken || '';
   $('s-casa-comandi').value = s.casaComandi || '';
@@ -1253,6 +1257,8 @@ function readSettingsForm() {
     // se dentro il testo incollato c'è un Client ID valido si tiene solo quello, ripulito
     spotifyClientId: cleanClientId($('s-spotify').value) || $('s-spotify').value.trim(),
     groqKey: $('s-groq').value.replace(/[\s"']/g, ''),
+    telegramToken: $('s-tg-token').value.replace(/[\s"']/g, ''),
+    mailAlerts: $('s-mail-alerts').checked,
     haUrl: $('s-ha-url').value.trim().replace(/\/+$/, ''),
     haToken: $('s-ha-token').value.replace(/[\s"']/g, ''),
     casaComandi: $('s-casa-comandi').value,
@@ -1352,6 +1358,20 @@ $('s-report').addEventListener('click', async () => {
     : how === 'copiato' ? 'Rapporto copiato: apri la chat con Claude e incollalo.'
       : how === 'annullato' ? 'Annullato.' : 'Non riesco a copiarlo da solo: il rapporto è qui sotto, selezionalo e copialo.';
   if (how === 'manuale') $('s-diag').textContent = reportText;
+});
+
+$('s-tg-find').addEventListener('click', async () => {
+  saveSettings(readSettingsForm());
+  const btn = $('s-tg-find');
+  btn.textContent = 'Cerco…'; btn.disabled = true;
+  try {
+    const r = await telegramFindChat();
+    $('s-tg-msg').textContent = `Funziona ✓ Collegato a @${r.bot}${r.nome ? ` con ${r.nome}` : ''}: ti ho mandato un messaggio di prova.`;
+    $('s-tg-status').textContent = 'Collegato ✓';
+  } catch (e) {
+    $('s-tg-msg').textContent = `Non va ancora: ${e.message}`;
+  }
+  btn.textContent = 'Trova la mia chat'; btn.disabled = false;
 });
 
 $('s-casa-test').addEventListener('click', async () => {
@@ -1548,7 +1568,7 @@ function exportMemory() {
     memories: store.get('memories', []), diary: store.get('diary', []), lists: store.get('lists', {}),
     boards: store.get('boards', {}), reminders: store.get('reminders', []), summary: brain.summary,
     orders: store.get('orders', []), posts: store.get('posts', []), expenses: store.get('expenses', []),
-    settings: { geminiKey: s.geminiKey, groqKey: s.groqKey, spotifyClientId: s.spotifyClientId, place: s.place, wakeWords: s.wakeWords, googleUrl: s.googleUrl, googleSecret: s.googleSecret, haUrl: s.haUrl, haToken: s.haToken, casaComandi: s.casaComandi },
+    settings: { geminiKey: s.geminiKey, groqKey: s.groqKey, spotifyClientId: s.spotifyClientId, place: s.place, wakeWords: s.wakeWords, googleUrl: s.googleUrl, googleSecret: s.googleSecret, haUrl: s.haUrl, haToken: s.haToken, casaComandi: s.casaComandi, telegramToken: s.telegramToken, telegramChatId: s.telegramChatId },
   };
   const bytes = new TextEncoder().encode(JSON.stringify(data));
   let bin = '';
@@ -1586,6 +1606,7 @@ function importMemory(code) {
   const inc = data.settings || {};
   saveSettings({
     geminiKey: cur.geminiKey || inc.geminiKey || '', groqKey: cur.groqKey || inc.groqKey || '',
+    telegramToken: cur.telegramToken || inc.telegramToken || '', telegramChatId: cur.telegramChatId || inc.telegramChatId || '',
     haUrl: cur.haUrl || inc.haUrl || '', haToken: cur.haToken || inc.haToken || '', casaComandi: cur.casaComandi || inc.casaComandi || '', spotifyClientId: cur.spotifyClientId || inc.spotifyClientId || '',
     place: cur.place || inc.place || '', wakeWords: cur.wakeWords || inc.wakeWords || '',
     // il ponte Google va con il suo codice segreto: si prendono insieme o niente

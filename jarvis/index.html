@@ -238,6 +238,26 @@
       </fieldset>
 
       <fieldset>
+        <legend>Telegram: Jarvis ti scrive sul telefono</legend>
+        <p id="s-tg-status" class="help"></p>
+        <label>Token del bot
+          <input id="s-tg-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="123456789:AA…">
+        </label>
+        <div class="row"><button type="button" id="s-tg-find" class="small">Trova la mia chat</button></div>
+        <div id="s-tg-msg" class="help"></div>
+        <details class="help">
+          <summary>Come si collega (tre minuti, gratis)</summary>
+          <ol>
+            <li>Su Telegram cerca <b>@BotFather</b>, scrivi <code>/newbot</code>, dai un nome (es. Jarvis) e un nome utente che finisce in <code>bot</code>.</li>
+            <li>BotFather ti dà un <b>token</b>: copialo e incollalo qui sopra.</li>
+            <li>Apri il tuo nuovo bot, tocca <b>Avvia</b> e scrivigli «ciao». Poi qui tocca <b>Trova la mia chat</b>.</li>
+          </ol>
+          <p>Poi basta dire: «Jarvis, mandami su Telegram la lista della spesa».</p>
+        </details>
+        <label class="check"><input id="s-mail-alerts" type="checkbox"> Annunciami a voce le mail nuove (dalle 8 alle 22)</label>
+      </fieldset>
+
+      <fieldset>
         <legend>Casa: domotica</legend>
         <p id="s-casa-status" class="help"></p>
         <label>Indirizzo di Home Assistant (https)
@@ -351,7 +371,7 @@
       setTimeout(function () { if (!window.__jarvisReady) show('il programma non si è avviato (file non caricati: prova a ricaricare la pagina)'); }, 6000);
     })();
   </script>
-  <script type="importmap" id="versioni">{"imports":{"./js/bargein.js":"./js/bargein.js?v=4.11","./js/brain.js":"./js/brain.js?v=4.11","./js/domotica.js":"./js/domotica.js?v=4.11","./js/extra.js":"./js/extra.js?v=4.11","./js/google.js":"./js/google.js?v=4.11","./js/groq.js":"./js/groq.js?v=4.11","./js/main.js":"./js/main.js?v=4.11","./js/neural.js":"./js/neural.js?v=4.11","./js/platform.js":"./js/platform.js?v=4.11","./js/ponte-google.gs.js":"./js/ponte-google.gs.js?v=4.11","./js/recall.js":"./js/recall.js?v=4.11","./js/seed.js":"./js/seed.js?v=4.11","./js/spotify.js":"./js/spotify.js?v=4.11","./js/store.js":"./js/store.js?v=4.11","./js/tools.js":"./js/tools.js?v=4.11","./js/visore.js":"./js/visore.js?v=4.11","./js/vocenaturale.js":"./js/vocenaturale.js?v=4.11","./js/voice.js":"./js/voice.js?v=4.11"}}</script>
-  <script type="module" src="js/main.js?v=4.11"></script>
+  <script type="importmap" id="versioni">{"imports":{"./js/bargein.js":"./js/bargein.js?v=4.12","./js/brain.js":"./js/brain.js?v=4.12","./js/domotica.js":"./js/domotica.js?v=4.12","./js/extra.js":"./js/extra.js?v=4.12","./js/google.js":"./js/google.js?v=4.12","./js/groq.js":"./js/groq.js?v=4.12","./js/main.js":"./js/main.js?v=4.12","./js/neural.js":"./js/neural.js?v=4.12","./js/platform.js":"./js/platform.js?v=4.12","./js/ponte-google.gs.js":"./js/ponte-google.gs.js?v=4.12","./js/recall.js":"./js/recall.js?v=4.12","./js/seed.js":"./js/seed.js?v=4.12","./js/spotify.js":"./js/spotify.js?v=4.12","./js/store.js":"./js/store.js?v=4.12","./js/telegram.js":"./js/telegram.js?v=4.12","./js/tools.js":"./js/tools.js?v=4.12","./js/visore.js":"./js/visore.js?v=4.12","./js/vocenaturale.js":"./js/vocenaturale.js?v=4.12","./js/voice.js":"./js/voice.js?v=4.12"}}</script>
+  <script type="module" src="js/main.js?v=4.12"></script>
 </body>
 </html>

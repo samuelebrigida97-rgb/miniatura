@@ -169,6 +169,7 @@ const QUICK_CONFIRM = {
   vai_a_riposo: () => 'Buonanotte, Signore. Tocca lo schermo quando mi vuoi.',
   termina_conversazione: () => one(['A dopo, Signore.', 'Quando vuoi, Signore.', 'Io resto qui, Signore.']),
   apri_sul_tablet: () => 'Pulsante pronto sullo schermo, Signore: toccalo.',
+  invia_telegram: (a, r) => (r && r.inviato ? one(['Mandato su Telegram, Signore.', 'Te l\'ho mandato su Telegram.', 'Fatto, è sul tuo Telegram.']) : null),
   casa_comando: (a, r) => (r && r.fatto ? one(['Fatto.', 'Fatto, Signore.', 'Eccolo.', 'Subito.']) : null),
   ...EXTRA_CONFIRM,
 };

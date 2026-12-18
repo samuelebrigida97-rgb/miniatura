@@ -184,7 +184,10 @@ async function call(brain, model, req, { onText, firstMs }) {
     for (const c of calls.filter((x) => x && x.name)) {
       let args = {};
       try { args = c.args ? JSON.parse(c.args) : {}; } catch { throw new GroqError('http', 'argomenti dello strumento illeggibili'); }
-      parts.push({ functionCall: { name: c.name, args, ...(c.id ? { id: c.id } : {}) } });
+      // Gemini vuole una "firma" sulla prima chiamata di ogni passo; per le chiamate fatte da un altro modello
+      // Google prevede questo contrassegno, così se il seguito passa a Gemini non viene rifiutato.
+      const first = !parts.some((x) => x.functionCall);
+      parts.push({ functionCall: { name: c.name, args }, ...(first ? { thoughtSignature: 'skip_thought_signature_validator' } : {}) });
     }
     if (!parts.length) throw new GroqError('http', 'risposta vuota');
     return { parts };

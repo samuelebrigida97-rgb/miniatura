@@ -433,3 +433,14 @@ code { font-size: 13px; color: var(--gold); word-break: break-all; }
   .hud:has(#board:not([hidden])) #today { display: none; }
   .holo-ring { width: calc(100vw - 40px); height: 52vh; }
 }
+
+/* riquadro CASA: pulsanti grandi da toccare (scene e comandi rapidi) */
+.home-keys { display: flex; flex-wrap: wrap; gap: 6px; max-width: 260px; margin-top: 4px; }
+.home-keys button {
+  font: inherit; font-size: 13px; letter-spacing: 0.04em; color: var(--cyan, #7fdfff);
+  background: rgba(0, 140, 220, 0.12); border: 1px solid var(--cyan-faint, rgba(0,200,255,.3));
+  padding: 8px 10px; min-height: 38px; cursor: pointer; border-radius: 2px;
+}
+.home-keys button:active { background: rgba(0, 180, 255, 0.35); }
+.home-keys button.on { color: var(--gold, #ffc95c); border-color: var(--gold, #ffc95c); }
+.home-keys button.busy { opacity: 0.5; }

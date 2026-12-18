@@ -9,7 +9,7 @@ import { seedMemories } from './seed.js';
 import { BargeIn, bargeMode } from './bargein.js';
 import { google } from './google.js';
 import { NATURAL_VOICES } from './vocenaturale.js';
-import { homeTest, homeReady } from './domotica.js';
+import { homeTest, homeReady, homeKeys, createHomeHandlers } from './domotica.js';
 import { telegramFindChat, telegramReady, telegramPoll, telegramSend, telegramTyping, telegramAlert } from './telegram.js';
 import { groqSelfTest } from './groq.js';
 import { ponteScript, PONTE_VERSIONE } from './ponte-google.gs.js';
@@ -40,7 +40,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.16';
+const JARVIS_VERSION = '4.17';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -993,6 +993,36 @@ function refreshToday() {
   $('today').hidden = false;
   sys('sys-google', g && !today.error, g && !!today.error);
   sys('sys-home', homeReady());
+  refreshHomeKeys();
+}
+
+// Riquadro CASA sullo schermo: si aggiorna al massimo ogni 30 secondi.
+const homeRun = createHomeHandlers();
+let homeKeysAt = 0;
+async function refreshHomeKeys(force = false) {
+  const box = $('today-home');
+  if (!homeReady()) { box.hidden = true; $('today-home-label').hidden = true; return; }
+  if (!force && Date.now() - homeKeysAt < 30000) return;
+  homeKeysAt = Date.now();
+  const keys = await homeKeys();
+  box.replaceChildren(...keys.map((k) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = k.nome;
+    if (k.on) b.classList.add('on');
+    b.addEventListener('click', async () => {
+      b.classList.add('busy');
+      try {
+        const r = await homeRun.casa_comando({ cosa: k.cosa, azione: k.azione });
+        if (r.errore) showJarvis(`Casa: ${r.errore}`);
+      } catch (e) { showJarvis(`Casa: ${e.message}`); }
+      b.classList.remove('busy');
+      setTimeout(() => refreshHomeKeys(true), 800);
+    });
+    return b;
+  }));
+  box.hidden = !keys.length;
+  $('today-home-label').hidden = !keys.length;
 }
 
 async function refreshAgenda() {
@@ -1866,7 +1896,10 @@ async function boot(auto) {
   await new Promise((r) => setTimeout(r, auto ? 400 : 1400));
   state.busy = true;
   try {
-    const hello = auto === 'spotify' ? 'Rieccomi, Signore.'
+    const quick = !auto && /[?&]parla\b/.test(location.search); // aperto da «Ehi Siri, Jarvis»: subito in ascolto
+    if (quick) startConversation();
+    const hello = quick ? pick(['Dimmi, Signore.', 'Ti ascolto, Signore.', 'Eccomi.'])
+      : auto === 'spotify' ? 'Rieccomi, Signore.'
       : auto ? `Mi sono aggiornato alla versione ${JARVIS_VERSION}, Signore.`
       : getSettings().geminiKey ? greeting() : 'Sistemi online, Signore. Mi manca solo il cervello: incolla la chiave Gemini nelle impostazioni.';
     await say(hello);

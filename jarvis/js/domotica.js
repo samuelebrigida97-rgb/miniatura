@@ -254,7 +254,35 @@ export async function homeTest() {
   return out.join(' · ') || 'Niente da provare: inserisci Home Assistant o almeno un comando rapido.';
 }
 
+function phonePrompt() {
+  try {
+    const s = getSettings();
+    return s.telegramToken && s.telegramChatId
+      ? ' Telegram è collegato: se il Signore dice «mandamelo su Telegram» o «scrivimelo», usa invia_telegram con il testo completo (l\'ultima risposta, la lista, la ricetta). Non dire mai che non puoi.'
+      : ' Telegram non è collegato: se te lo chiede, digli che si collega da ⚙ → Telegram.';
+  } catch { return ''; }
+}
+
 export function homePrompt() {
+  return homePromptBase() + phonePrompt();
+}
+
+function homePromptBase() {
   if (!homeReady()) return 'La domotica non è ancora collegata: se il Signore chiede di accendere luci o simili, digli che si collega una volta da ⚙ → Casa (Home Assistant, Philips Hue tramite Home Assistant, o comandi rapidi).';
   return 'La casa è collegata: con casa_comando accendi, spegni, regoli luci, clima, tapparelle, scene e TV; con casa_stato vedi cosa c\'è e com\'è. Fallo direttamente, senza chiedere conferma, poi conferma in mezza frase. Per serrature e porte chiedi sempre conferma prima.';
+}
+
+// Pulsanti per lo schermo: comandi rapidi, scene e (se poche) luci. Al tocco: scena/comando si attiva, luce si commuta.
+export async function homeKeys() {
+  const keys = quick().map((q) => ({ nome: q.nome, cosa: q.nome, azione: 'attiva' }));
+  if (ha()) {
+    try {
+      const list = await devices();
+      for (const d of list.filter((x) => x.tipo === 'scene' || x.tipo === 'script').slice(0, 6)) keys.push({ nome: d.nome.replace(/^scena\s+/i, ''), cosa: d.nome, azione: 'attiva' });
+      const lights = list.filter((x) => x.tipo === 'light');
+      if (lights.length && lights.length <= 6) for (const d of lights) keys.push({ nome: d.nome.replace(/^luce\s+/i, ''), cosa: d.nome, azione: 'commuta', on: d.stato === 'on' });
+      else if (lights.length) keys.push({ nome: 'Spegni le luci', cosa: 'tutte le luci', azione: 'spegni' });
+    } catch { /* senza rete: solo i comandi rapidi */ }
+  }
+  return keys.slice(0, 10);
 }

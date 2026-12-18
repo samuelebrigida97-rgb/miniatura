@@ -3,7 +3,7 @@
 // Jarvis lo mostra già pronto da copiare in ⚙ → Google, con il codice segreto dentro.
 // Qui sotto c'è il modello: SEGRETO_JARVIS viene sostituito da Jarvis prima della copia.
 
-export const PONTE_VERSIONE = 1;
+export const PONTE_VERSIONE = 2;
 
 export function ponteScript(segreto) {
   return `// Ponte Google di Jarvis, versione ${PONTE_VERSIONE}. Non modificare.
@@ -27,16 +27,20 @@ function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setM
 function iso(d) { return d ? Utilities.formatDate(d, Session.getScriptTimeZone(), "yyyy-MM-dd'T'HH:mm:ssXXX") : ''; }
 function taglia(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n) + '…' : s; }
 
-function riassunto(t) {
-  const ms = t.getMessages(); const m = ms[ms.length - 1];
-  return { id: t.getId(), oggetto: t.getFirstMessageSubject(), da: m.getFrom(), data: iso(m.getDate()),
-    anteprima: taglia(m.getPlainBody().replace(/\\s+/g, ' '), 220), non_letta: t.isUnread(), importante: t.isImportant(), messaggi: ms.length };
+// tutte le conversazioni in un colpo solo (getMessagesForThreads): molto più veloce che una alla volta
+function riassunti(ts) {
+  const tutti = GmailApp.getMessagesForThreads(ts);
+  return ts.map((t, i) => {
+    const ms = tutti[i]; const m = ms[ms.length - 1];
+    return { id: t.getId(), oggetto: ms[0].getSubject(), da: m.getFrom(), data: iso(m.getDate()),
+      anteprima: taglia(m.getPlainBody().replace(/\\s+/g, ' '), 200), non_letta: ms.some((x) => x.isUnread()), messaggi: ms.length };
+  });
 }
 
 const AZIONI = {
-  prova: () => ({ email: Session.getActiveUser().getEmail(), fuso: Session.getScriptTimeZone() }),
+  prova: () => ({ email: Session.getActiveUser().getEmail(), fuso: Session.getScriptTimeZone(), versione: ${PONTE_VERSIONE} }),
 
-  mail_cerca: (p) => GmailApp.search(String(p.q || 'in:inbox'), 0, Math.min(25, p.n || 10)).map(riassunto),
+  mail_cerca: (p) => riassunti(GmailApp.search(String(p.q || 'in:inbox'), 0, Math.min(25, p.n || 8))),
 
   mail_leggi: (p) => {
     const t = GmailApp.getThreadById(String(p.id)); if (!t) throw new Error('conversazione non trovata');

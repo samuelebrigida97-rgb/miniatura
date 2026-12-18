@@ -10,7 +10,7 @@ import { BargeIn, bargeMode } from './bargein.js';
 import { google } from './google.js';
 import { NATURAL_VOICES } from './vocenaturale.js';
 import { groqSelfTest } from './groq.js';
-import { ponteScript } from './ponte-google.gs.js';
+import { ponteScript, PONTE_VERSIONE } from './ponte-google.gs.js';
 import { mountVisore, visoreCommand, visoreImage, visoreContext } from './visore.js';
 import { extraPrompt, extraFor, activeGroups, openOrders, postsToday, conti, daysTo, dueLabel, todayISO, normEvent, hhmm } from './extra.js';
 import { IOS, ANDROID, MOBILE, IOS_OTHER_BROWSER, SAMSUNG_BROWSER, STANDALONE, deviceName, chromeLink } from './platform.js';
@@ -38,7 +38,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.9';
+const JARVIS_VERSION = '4.10';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -1363,7 +1363,7 @@ $('s-google-test').addEventListener('click', async () => {
   btn.textContent = 'Provo…'; btn.disabled = true;
   try {
     const r = await google.call('prova', {}, 20000);
-    $('s-google-msg').textContent = `Funziona ✓ Collegato a ${r.email || 'Google'}. Ora posso leggere posta, agenda e Drive.`;
+    $('s-google-msg').textContent = `Funziona ✓ Collegato a ${r.email || 'Google'}. Ora posso leggere posta, agenda e Drive.${(r.versione || 1) < PONTE_VERSIONE ? ' C\'è una versione più veloce del ponte: tocca Copia il ponte, incollalo su script.google.com al posto del vecchio, salva, poi Esegui il deployment → Gestisci deployment → ✏️ → Versione: Nuova versione → Esegui il deployment.' : ''}`;
     $('s-google-status').textContent = 'Collegato ✓';
     refreshAgenda();
   } catch (e) {

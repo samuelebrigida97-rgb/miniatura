@@ -238,6 +238,33 @@
       </fieldset>
 
       <fieldset>
+        <legend>Casa: domotica</legend>
+        <p id="s-casa-status" class="help"></p>
+        <label>Indirizzo di Home Assistant (https)
+          <input id="s-ha-url" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://casa.duckdns.org:8123 oppure https://xxxx.ui.nabu.casa">
+        </label>
+        <label>Token di accesso a lungo termine
+          <input id="s-ha-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="eyJ…">
+        </label>
+        <label>Comandi rapidi (uno per riga: nome = indirizzo https)
+          <textarea id="s-casa-comandi" rows="3" spellcheck="false" placeholder="luce camera = https://…&#10;scena cinema = https://…"></textarea>
+        </label>
+        <div class="row"><button type="button" id="s-casa-test" class="small">Prova la casa</button></div>
+        <div id="s-casa-msg" class="help"></div>
+        <details class="help">
+          <summary>Come si collega</summary>
+          <p><b>Con Home Assistant</b> (consigliato: comanda Philips Hue, prese, termostati, tapparelle, TV e quasi tutto):</p>
+          <ol>
+            <li>In Home Assistant tocca il tuo profilo in basso a sinistra → <b>Sicurezza</b> → <b>Token di accesso a lungo termine</b> → <b>Crea token</b>, chiamalo Jarvis e incollalo qui sopra.</li>
+            <li>Nel file <code>configuration.yaml</code> di Home Assistant aggiungi queste righe e riavvia:<br><code>http:<br>&nbsp;&nbsp;cors_allowed_origins:<br>&nbsp;&nbsp;&nbsp;&nbsp;- https://samuelebrigida97-rgb.github.io</code></li>
+            <li>L'indirizzo deve essere <b>https</b> (Home Assistant Cloud, DuckDNS con certificato, o simili). Tocca <b>Prova la casa</b>.</li>
+          </ol>
+          <p><b>Con i comandi rapidi</b>: qualsiasi cosa si attivi aprendo un indirizzo web (webhook di Home Assistant, IFTTT, Shelly, routine di Alexa con Voice Monkey). Scrivi una riga per comando, per esempio <code>luci soggiorno = https://…</code>. Aggiungi <code>[post]</code> in fondo se il servizio vuole POST.</p>
+          <p>Poi basta dire: «Jarvis, accendi la luce del soggiorno», «spegni tutte le luci», «metti la scena cinema», «porta il riscaldamento a ventuno gradi».</p>
+        </details>
+      </fieldset>
+
+      <fieldset>
         <legend>Google: posta, agenda e Drive</legend>
         <p id="s-google-status" class="help"></p>
         <p class="help">Jarvis usa un piccolo «ponte» che gira sul tuo account Google: lo prepari una volta sola, gratis, in cinque minuti. Le tue mail e le tue foto passano solo tra Google e questo tablet.</p>
@@ -324,7 +351,7 @@
       setTimeout(function () { if (!window.__jarvisReady) show('il programma non si è avviato (file non caricati: prova a ricaricare la pagina)'); }, 6000);
     })();
   </script>
-  <script type="importmap" id="versioni">{"imports":{"./js/bargein.js":"./js/bargein.js?v=4.10","./js/brain.js":"./js/brain.js?v=4.10","./js/extra.js":"./js/extra.js?v=4.10","./js/google.js":"./js/google.js?v=4.10","./js/groq.js":"./js/groq.js?v=4.10","./js/main.js":"./js/main.js?v=4.10","./js/neural.js":"./js/neural.js?v=4.10","./js/platform.js":"./js/platform.js?v=4.10","./js/ponte-google.gs.js":"./js/ponte-google.gs.js?v=4.10","./js/recall.js":"./js/recall.js?v=4.10","./js/seed.js":"./js/seed.js?v=4.10","./js/spotify.js":"./js/spotify.js?v=4.10","./js/store.js":"./js/store.js?v=4.10","./js/tools.js":"./js/tools.js?v=4.10","./js/visore.js":"./js/visore.js?v=4.10","./js/vocenaturale.js":"./js/vocenaturale.js?v=4.10","./js/voice.js":"./js/voice.js?v=4.10"}}</script>
-  <script type="module" src="js/main.js?v=4.10"></script>
+  <script type="importmap" id="versioni">{"imports":{"./js/bargein.js":"./js/bargein.js?v=4.11","./js/brain.js":"./js/brain.js?v=4.11","./js/domotica.js":"./js/domotica.js?v=4.11","./js/extra.js":"./js/extra.js?v=4.11","./js/google.js":"./js/google.js?v=4.11","./js/groq.js":"./js/groq.js?v=4.11","./js/main.js":"./js/main.js?v=4.11","./js/neural.js":"./js/neural.js?v=4.11","./js/platform.js":"./js/platform.js?v=4.11","./js/ponte-google.gs.js":"./js/ponte-google.gs.js?v=4.11","./js/recall.js":"./js/recall.js?v=4.11","./js/seed.js":"./js/seed.js?v=4.11","./js/spotify.js":"./js/spotify.js?v=4.11","./js/store.js":"./js/store.js?v=4.11","./js/tools.js":"./js/tools.js?v=4.11","./js/visore.js":"./js/visore.js?v=4.11","./js/vocenaturale.js":"./js/vocenaturale.js?v=4.11","./js/voice.js":"./js/voice.js?v=4.11"}}</script>
+  <script type="module" src="js/main.js?v=4.11"></script>
 </body>
 </html>

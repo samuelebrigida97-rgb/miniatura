@@ -9,6 +9,7 @@ import { seedMemories } from './seed.js';
 import { BargeIn, bargeMode } from './bargein.js';
 import { google } from './google.js';
 import { NATURAL_VOICES } from './vocenaturale.js';
+import { homeTest, homeReady } from './domotica.js';
 import { groqSelfTest } from './groq.js';
 import { ponteScript, PONTE_VERSIONE } from './ponte-google.gs.js';
 import { mountVisore, visoreCommand, visoreImage, visoreContext } from './visore.js';
@@ -38,7 +39,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.10';
+const JARVIS_VERSION = '4.11';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -971,12 +972,31 @@ async function refreshAgenda() {
     ]);
     today.events = ev.map(normEvent).sort((a, b) => a._ms - b._ms);
     today.unread = ml.length;
+    announceNewMail(ml);
     today.fetched = Date.now(); today.error = '';
   } catch (e) {
     today.error = e.kind === 'segreto' ? 'il codice segreto non corrisponde, ricopia il ponte' : e.kind === 'rete' ? 'non raggiungibile' : 'problema temporaneo';
     logError(`google: ${e.message}`);
   }
   refreshToday();
+}
+
+// Mail nuove: Jarvis le annuncia da solo (mittente e oggetto), di giorno. Mai codici, banche o password ad alta voce.
+const DELICATE = /codic|verific|otp|password|passcode|accesso|login|sicurezza|banc|bonific|pagament|carta|conto|pin\b|2fa|security|verify|sign.?in/i;
+function announceNewMail(list) {
+  const seen = store.get('mailSeen', null);
+  const ids = list.map((m) => m.id);
+  if (!seen) { store.set('mailSeen', ids.slice(-200)); return; } // prima volta: si segna tutto come già visto
+  const fresh = list.filter((m) => !seen.includes(m.id));
+  store.set('mailSeen', [...seen, ...fresh.map((m) => m.id)].slice(-300));
+  const h = new Date().getHours();
+  if (!fresh.length || h < 8 || h >= 22 || getSettings().mailAlerts === false) return;
+  const who = (from) => String(from || '').replace(/<.*?>/g, '').replace(/["']/g, '').trim() || 'qualcuno';
+  const say1 = (m) => (DELICATE.test(`${m.oggetto} ${m.da}`) ? `una mail da ${who(m.da)}` : `una mail da ${who(m.da)}: ${String(m.oggetto || 'senza oggetto').slice(0, 90)}`);
+  const text = fresh.length === 1 ? `Signore, è arrivata ${say1(fresh[0])}.`
+    : `Signore, sono arrivate ${fresh.length} mail. ${fresh.slice(0, 2).map(say1).map((x) => x.charAt(0).toUpperCase() + x.slice(1)).join('. ')}${fresh.length > 2 ? `, e altre ${fresh.length - 2}` : ''}.`;
+  state.queue.push(text);
+  if (!state.busy && state.mode !== 'off') run(async () => {});
 }
 
 // Avvisi a voce: 15 minuti prima di ogni appuntamento, e la mattina per gli ordini in scadenza.
@@ -1204,6 +1224,10 @@ function openSettings() {
   $('s-spotify-connect').textContent = spotify.isConnected() ? 'Scollega' : 'Collega Spotify';
   $('s-groq').value = s.groqKey || '';
   $('s-groq-status').textContent = s.groqKey ? 'Chiave presente: le chiacchiere passano da Groq.' : 'Non collegato: per ora risponde solo Gemini, più lento.';
+  $('s-ha-url').value = s.haUrl || '';
+  $('s-ha-token').value = s.haToken || '';
+  $('s-casa-comandi').value = s.casaComandi || '';
+  $('s-casa-status').textContent = homeReady() ? 'Collegata ✓' : 'Non ancora collegata: Jarvis non può comandare luci e prese.';
   $('s-google-url').value = s.googleUrl || '';
   $('s-google-status').textContent = google.ready() ? (today.error ? `Collegato, ma l'ultima prova non è andata: ${today.error}.` : 'Collegato ✓') : 'Non collegato';
   $('s-google-steps').open = !google.ready();
@@ -1229,6 +1253,9 @@ function readSettingsForm() {
     // se dentro il testo incollato c'è un Client ID valido si tiene solo quello, ripulito
     spotifyClientId: cleanClientId($('s-spotify').value) || $('s-spotify').value.trim(),
     groqKey: $('s-groq').value.replace(/[\s"']/g, ''),
+    haUrl: $('s-ha-url').value.trim().replace(/\/+$/, ''),
+    haToken: $('s-ha-token').value.replace(/[\s"']/g, ''),
+    casaComandi: $('s-casa-comandi').value,
     googleUrl: (($('s-google-url').value.match(/https:\/\/script\.google(?:usercontent)?\.com\/[^\s"'<>]+/) || [''])[0]),
   };
 }
@@ -1325,6 +1352,19 @@ $('s-report').addEventListener('click', async () => {
     : how === 'copiato' ? 'Rapporto copiato: apri la chat con Claude e incollalo.'
       : how === 'annullato' ? 'Annullato.' : 'Non riesco a copiarlo da solo: il rapporto è qui sotto, selezionalo e copialo.';
   if (how === 'manuale') $('s-diag').textContent = reportText;
+});
+
+$('s-casa-test').addEventListener('click', async () => {
+  saveSettings(readSettingsForm());
+  const btn = $('s-casa-test');
+  btn.textContent = 'Provo…'; btn.disabled = true;
+  try {
+    $('s-casa-msg').textContent = `Funziona ✓ ${await homeTest()}`;
+    $('s-casa-status').textContent = 'Collegata ✓';
+  } catch (e) {
+    $('s-casa-msg').textContent = `Non va ancora: ${e.message}`;
+  }
+  btn.textContent = 'Prova la casa'; btn.disabled = false;
 });
 
 $('s-groq-test').addEventListener('click', async () => {
@@ -1508,7 +1548,7 @@ function exportMemory() {
     memories: store.get('memories', []), diary: store.get('diary', []), lists: store.get('lists', {}),
     boards: store.get('boards', {}), reminders: store.get('reminders', []), summary: brain.summary,
     orders: store.get('orders', []), posts: store.get('posts', []), expenses: store.get('expenses', []),
-    settings: { geminiKey: s.geminiKey, groqKey: s.groqKey, spotifyClientId: s.spotifyClientId, place: s.place, wakeWords: s.wakeWords, googleUrl: s.googleUrl, googleSecret: s.googleSecret },
+    settings: { geminiKey: s.geminiKey, groqKey: s.groqKey, spotifyClientId: s.spotifyClientId, place: s.place, wakeWords: s.wakeWords, googleUrl: s.googleUrl, googleSecret: s.googleSecret, haUrl: s.haUrl, haToken: s.haToken, casaComandi: s.casaComandi },
   };
   const bytes = new TextEncoder().encode(JSON.stringify(data));
   let bin = '';
@@ -1545,7 +1585,8 @@ function importMemory(code) {
   const cur = getSettings();
   const inc = data.settings || {};
   saveSettings({
-    geminiKey: cur.geminiKey || inc.geminiKey || '', groqKey: cur.groqKey || inc.groqKey || '', spotifyClientId: cur.spotifyClientId || inc.spotifyClientId || '',
+    geminiKey: cur.geminiKey || inc.geminiKey || '', groqKey: cur.groqKey || inc.groqKey || '',
+    haUrl: cur.haUrl || inc.haUrl || '', haToken: cur.haToken || inc.haToken || '', casaComandi: cur.casaComandi || inc.casaComandi || '', spotifyClientId: cur.spotifyClientId || inc.spotifyClientId || '',
     place: cur.place || inc.place || '', wakeWords: cur.wakeWords || inc.wakeWords || '',
     // il ponte Google va con il suo codice segreto: si prendono insieme o niente
     ...(!cur.googleUrl && inc.googleUrl && inc.googleSecret ? { googleUrl: inc.googleUrl, googleSecret: inc.googleSecret } : {}),
@@ -1723,7 +1764,7 @@ function offerChrome() {
   setInterval(tickClock, 1000);
   setInterval(checkReminders, 1000);
   refreshAgenda();
-  setInterval(refreshAgenda, 10 * 60 * 1000);
+  setInterval(refreshAgenda, 5 * 60 * 1000);
   setInterval(() => { checkAlerts(); refreshToday(); }, 30 * 1000);
   setInterval(refreshWeather, 15 * 60 * 1000);
   setInterval(refreshMusic, 30 * 1000);

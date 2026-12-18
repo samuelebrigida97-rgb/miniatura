@@ -149,10 +149,19 @@ export function cancelJob(job) {
 
 // Suona una frase preparata. Si risolve quando ha finito di parlare.
 // Se l'audio non arriva, rifiuta subito: chi chiama userà la voce del dispositivo.
-export function play(job, { isCurrent = () => true, onStart } = {}) {
+export async function play(job, opts = {}) {
+  const c = audio();
+  if (!c) throw new Error('niente audio');
+  if (c.state !== 'running') {
+    // il browser non ha ancora dato il permesso di suonare (serve un tocco): meglio la voce del dispositivo che il silenzio
+    try { await Promise.race([c.resume(), new Promise((r) => setTimeout(r, 250))]); } catch { /* ignore */ }
+    if (c.state !== 'running') { cancelJob(job); throw new Error('audio sospeso'); }
+  }
+  return playOn(c, job, opts);
+}
+
+function playOn(c, job, { isCurrent = () => true, onStart } = {}) {
   return new Promise((resolve, reject) => {
-    const c = audio();
-    if (!c) { reject(new Error('niente audio')); return; }
     let next = 0; // quanti pezzi sono già in coda
     let at = 0;   // quando finisce l'ultimo pezzo in coda
     let started = false;

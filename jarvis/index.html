@@ -157,6 +157,14 @@
           <select id="s-natural-name"></select>
         </label>
         <p class="help">Se la voce naturale è lenta o finisce il credito gratuito del giorno, Jarvis usa da solo quella del dispositivo qui sotto.</p>
+        <label>Dopo una risposta, ti ascolto senza ridire «Jarvis» per
+          <select id="s-conv-idle">
+            <option value="15">15 secondi</option>
+            <option value="25">25 secondi</option>
+            <option value="60">un minuto</option>
+            <option value="0">sempre, finché non mi saluti</option>
+          </select>
+        </label>
         <label>Voce del dispositivo (riserva)
           <select id="s-voice"></select>
         </label>
@@ -255,6 +263,7 @@
           <p>Poi basta dire: «Jarvis, mandami su Telegram la lista della spesa».</p>
         </details>
         <label class="check"><input id="s-mail-alerts" type="checkbox"> Annunciami a voce le mail nuove (dalle 8 alle 22)</label>
+        <label class="check"><input id="s-morning" type="checkbox"> Buongiorno automatico: la prima volta che mi chiami la mattina ti faccio il quadro della giornata</label>
       </fieldset>
 
       <fieldset>
@@ -371,7 +380,7 @@
       setTimeout(function () { if (!window.__jarvisReady) show('il programma non si è avviato (file non caricati: prova a ricaricare la pagina)'); }, 6000);
     })();
   </script>
-  <script type="importmap" id="versioni">{"imports":{"./js/bargein.js":"./js/bargein.js?v=4.14","./js/brain.js":"./js/brain.js?v=4.14","./js/domotica.js":"./js/domotica.js?v=4.14","./js/extra.js":"./js/extra.js?v=4.14","./js/google.js":"./js/google.js?v=4.14","./js/groq.js":"./js/groq.js?v=4.14","./js/main.js":"./js/main.js?v=4.14","./js/neural.js":"./js/neural.js?v=4.14","./js/platform.js":"./js/platform.js?v=4.14","./js/ponte-google.gs.js":"./js/ponte-google.gs.js?v=4.14","./js/recall.js":"./js/recall.js?v=4.14","./js/seed.js":"./js/seed.js?v=4.14","./js/spotify.js":"./js/spotify.js?v=4.14","./js/store.js":"./js/store.js?v=4.14","./js/telegram.js":"./js/telegram.js?v=4.14","./js/tools.js":"./js/tools.js?v=4.14","./js/visore.js":"./js/visore.js?v=4.14","./js/vocenaturale.js":"./js/vocenaturale.js?v=4.14","./js/voice.js":"./js/voice.js?v=4.14"}}</script>
-  <script type="module" src="js/main.js?v=4.14"></script>
+  <script type="importmap" id="versioni">{"imports":{"./js/bargein.js":"./js/bargein.js?v=4.15","./js/brain.js":"./js/brain.js?v=4.15","./js/domotica.js":"./js/domotica.js?v=4.15","./js/extra.js":"./js/extra.js?v=4.15","./js/google.js":"./js/google.js?v=4.15","./js/groq.js":"./js/groq.js?v=4.15","./js/main.js":"./js/main.js?v=4.15","./js/neural.js":"./js/neural.js?v=4.15","./js/platform.js":"./js/platform.js?v=4.15","./js/ponte-google.gs.js":"./js/ponte-google.gs.js?v=4.15","./js/recall.js":"./js/recall.js?v=4.15","./js/seed.js":"./js/seed.js?v=4.15","./js/spotify.js":"./js/spotify.js?v=4.15","./js/store.js":"./js/store.js?v=4.15","./js/telegram.js":"./js/telegram.js?v=4.15","./js/tools.js":"./js/tools.js?v=4.15","./js/visore.js":"./js/visore.js?v=4.15","./js/vocenaturale.js":"./js/vocenaturale.js?v=4.15","./js/voice.js":"./js/voice.js?v=4.15"}}</script>
+  <script type="module" src="js/main.js?v=4.15"></script>
 </body>
 </html>

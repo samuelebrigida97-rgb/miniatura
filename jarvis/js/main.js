@@ -40,7 +40,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.14';
+const JARVIS_VERSION = '4.15';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -280,6 +280,7 @@ const ears = new Ears({
   },
   onInterim: (t) => {
     if (state.busy) return;
+    if (state.conversation) armConvIdle(); // sta parlando: la finestra resta aperta
     if (state.conversation) showUser(`${heard.text} ${t}`.trim());
     if (heard.text) armSilence(); // sta ancora parlando: aspetta
   },
@@ -414,8 +415,26 @@ async function say(text) {
   }
 }
 
+// Finestra di conversazione (come Alexa): dopo una risposta si può continuare senza ridire «Jarvis»;
+// se per un po' nessuno parla, torna da solo in attesa del nome. Così la TV o chi passa non finiscono a Jarvis.
+let convIdle;
+function armConvIdle() {
+  clearTimeout(convIdle);
+  if (!state.conversation) return;
+  const v = Number(getSettings().convIdleSec ?? 25);
+  if (v === 0 && !brain.brainstorm) return; // «fino al saluto»
+  const secs = brain.brainstorm ? 300 : Math.max(10, v || 25);
+  convIdle = setTimeout(() => {
+    if (!state.conversation || state.busy || heard.text.trim()) { if (state.conversation && !state.busy) armConvIdle(); return; }
+    endConversation();
+    setMode('sleep');
+    refreshMic();
+  }, secs * 1000);
+}
+
 function listenAgain() {
   if (state.mode === 'off') return;
+  armConvIdle();
   if (state.rest) { setMode('sleep'); return; } // di notte non ascolta
   setMode(state.conversation ? 'listening' : 'sleep');
   if (ears.needsTap) { needTapUI(); return; } // Safari: aspetta il tocco
@@ -480,7 +499,17 @@ function exitRest() {
   refreshMic();
   if (state.busy) return;
   startConversation();
+  if (morningBriefDue()) { handle('Buongiorno Jarvis'); return; }
   run(async () => { await say(pick(['Eccomi, Signore.', 'Sono sveglio, Signore.', 'Bentornato, Signore.'])); });
+}
+
+// Buongiorno automatico: una volta al giorno, tra le 6 e le 12, alla prima chiamata o al risveglio dalla notte.
+function morningBriefDue() {
+  const h = new Date().getHours();
+  if (h < 6 || h >= 12 || getSettings().morningBrief === false) return false;
+  if (store.get('briefDay', '') === todayISO()) return false;
+  store.set('briefDay', todayISO());
+  return true;
 }
 
 function startConversation() {
@@ -518,6 +547,7 @@ async function calibrate() {
 }
 
 function endConversation() {
+  clearTimeout(convIdle);
   state.conversation = false;
   state.endAfterReply = false;
   spotify.unduck();
@@ -538,6 +568,8 @@ function onHeard(raw) {
     startConversation();
     const rest = text.slice(m.index + m.length).replace(/^[\s,.!?:;]+/, '').trim();
     const before = text.slice(0, m.index).trim();
+    // la prima volta che lo chiami la mattina: buongiorno con il quadro della giornata, senza doverlo chiedere
+    if (rest.length < 3 && morningBriefDue()) { handle('Buongiorno Jarvis'); return; }
     // "ciao jarvis" da solo = saluto di attivazione, non congedo
     if (rest.length < 3) {
       showUser(text);
@@ -960,6 +992,7 @@ function refreshToday() {
   $('today-month').textContent = m.incassato || m.spese ? `Mese: incassati ${Math.round(m.incassato)} €, spese ${Math.round(m.spese)} €` : '';
   $('today').hidden = false;
   sys('sys-google', g && !today.error, g && !!today.error);
+  sys('sys-home', homeReady());
 }
 
 async function refreshAgenda() {
@@ -1228,6 +1261,8 @@ function openSettings() {
   $('s-tg-token').value = s.telegramToken || '';
   $('s-tg-status').textContent = telegramReady() ? 'Collegato ✓' : 'Non collegato.';
   $('s-mail-alerts').checked = s.mailAlerts !== false;
+  $('s-morning').checked = s.morningBrief !== false;
+  $('s-conv-idle').value = String(s.convIdleSec ?? 25);
   $('s-ha-url').value = s.haUrl || '';
   $('s-ha-token').value = s.haToken || '';
   $('s-casa-comandi').value = s.casaComandi || '';
@@ -1259,6 +1294,8 @@ function readSettingsForm() {
     groqKey: $('s-groq').value.replace(/[\s"']/g, ''),
     telegramToken: $('s-tg-token').value.replace(/[\s"']/g, ''),
     mailAlerts: $('s-mail-alerts').checked,
+    morningBrief: $('s-morning').checked,
+    convIdleSec: Number($('s-conv-idle').value),
     haUrl: $('s-ha-url').value.trim().replace(/\/+$/, ''),
     haToken: $('s-ha-token').value.replace(/[\s"']/g, ''),
     casaComandi: $('s-casa-comandi').value,

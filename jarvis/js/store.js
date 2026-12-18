@@ -41,7 +41,9 @@ export const DEFAULT_SETTINGS = {
   casaComandi: '',          // comandi rapidi: una riga "nome = https://..." per ciascuno
   telegramToken: '',        // bot di Telegram creato con @BotFather
   telegramChatId: '',
-  mailAlerts: true,         // annuncia a voce le mail nuove (di giorno)
+  mailAlerts: true,
+  morningBrief: true,       // buongiorno automatico alla prima chiamata della mattina
+  convIdleSec: 25,          // secondi di silenzio dopo i quali torna ad aspettare «Jarvis»         // annuncia a voce le mail nuove (di giorno)
   googleUrl: '',            // indirizzo del ponte Google (Apps Script) per Gmail, Calendar e Drive
   googleSecret: '',         // codice segreto condiviso con il ponte
 };

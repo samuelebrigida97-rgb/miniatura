@@ -14,6 +14,7 @@ block = ('  <script type="importmap" id="versioni">' + json.dumps(imap, separato
 html = (root / 'index.html').read_text()
 html, n = re.subn(r'(  <script type="importmap" id="versioni">.*?</script>\n)?  <script type="module" src="js/main\.js[^"]*"></script>', lambda m: block, html, flags=re.S)
 assert n == 1, 'script di main.js non trovato'
+html = re.sub(r'href="css/style\.css[^"]*"', f'href="css/style.css?v={v}"', html)  # lo stile nuovo arriva subito, senza cache vecchia
 (root / 'index.html').write_text(html)
 main = (root / 'js' / 'main.js').read_text()
 main, n = re.subn(r"const JARVIS_VERSION = '[^']*';", f"const JARVIS_VERSION = '{v}';", main)

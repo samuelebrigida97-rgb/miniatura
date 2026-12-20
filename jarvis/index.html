@@ -284,6 +284,22 @@
       <fieldset>
         <legend>Casa: domotica</legend>
         <p id="s-casa-status" class="help"></p>
+        <p class="help"><b>TV Samsung (SmartThings)</b>: <span id="s-st-state">non collegata</span></p>
+        <details class="help">
+          <summary>Come si collega (una volta sola, 2 minuti)</summary>
+          <ol>
+            <li>Apri <a href="https://account.smartthings.com/tokens" target="_blank" rel="noopener">account.smartthings.com/tokens</a> e accedi con il tuo account Samsung.</li>
+            <li>Tocca «Genera nuovo token», chiamalo Jarvis e <b>spunta tutte le caselle</b> delle autorizzazioni. Poi «Genera token».</li>
+            <li>Copia il codice che compare e incollalo qui sotto, poi tocca «Collega SmartThings».</li>
+            <li>Si apre la pagina di Samsung: scegli la tua casa e tocca «Consenti». Torni qui da solo.</li>
+          </ol>
+          <p>Il codice serve una volta sola e non viene salvato: Jarvis lo usa per crearsi un accesso suo, che si rinnova da solo. Per accendere la TV a distanza, nella TV attiva Impostazioni → Generale → Gestione dispositivi esterni → «Accendi con dispositivo mobile».</p>
+        </details>
+        <label>Codice temporaneo SmartThings
+          <input id="s-st-pat" type="text" class="secret" data-lpignore="true" data-1p-ignore autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="incolla qui il token di SmartThings">
+        </label>
+        <div class="row"><button type="button" id="s-st-link" class="small">Collega SmartThings</button></div>
+        <div id="s-st-msg" class="help"></div>
         <p class="help"><b>Bot SwitchBot senza Hub</b>: Jarvis lo comanda via Bluetooth, se il dispositivo con Jarvis è a pochi metri. Funziona con Chrome su Android, Windows, Mac e ChromeOS (non su iPhone e iPad).</p>
         <label>Nome della cosa che preme il Bot
           <input id="s-bot-nome" type="text" autocomplete="off" placeholder="Luce">
@@ -433,7 +449,7 @@
       setTimeout(function () { if (!window.__jarvisReady) show('il programma non si è avviato (file non caricati: prova a ricaricare la pagina)'); }, 6000);
     })();
   </script>
-  <script type="importmap" id="versioni">{"imports":{"./js/bargein.js":"./js/bargein.js?v=4.24","./js/brain.js":"./js/brain.js?v=4.24","./js/domotica.js":"./js/domotica.js?v=4.24","./js/extra.js":"./js/extra.js?v=4.24","./js/google.js":"./js/google.js?v=4.24","./js/groq.js":"./js/groq.js?v=4.24","./js/main.js":"./js/main.js?v=4.24","./js/neural.js":"./js/neural.js?v=4.24","./js/platform.js":"./js/platform.js?v=4.24","./js/ponte-google.gs.js":"./js/ponte-google.gs.js?v=4.24","./js/recall.js":"./js/recall.js?v=4.24","./js/seed.js":"./js/seed.js?v=4.24","./js/spotify.js":"./js/spotify.js?v=4.24","./js/store.js":"./js/store.js?v=4.24","./js/telegram.js":"./js/telegram.js?v=4.24","./js/tools.js":"./js/tools.js?v=4.24","./js/visore.js":"./js/visore.js?v=4.24","./js/vocenaturale.js":"./js/vocenaturale.js?v=4.24","./js/voice.js":"./js/voice.js?v=4.24"}}</script>
-  <script type="module" src="js/main.js?v=4.24"></script>
+  <script type="importmap" id="versioni">{"imports":{"./js/bargein.js":"./js/bargein.js?v=4.25","./js/brain.js":"./js/brain.js?v=4.25","./js/domotica.js":"./js/domotica.js?v=4.25","./js/extra.js":"./js/extra.js?v=4.25","./js/google.js":"./js/google.js?v=4.25","./js/groq.js":"./js/groq.js?v=4.25","./js/main.js":"./js/main.js?v=4.25","./js/neural.js":"./js/neural.js?v=4.25","./js/platform.js":"./js/platform.js?v=4.25","./js/ponte-google.gs.js":"./js/ponte-google.gs.js?v=4.25","./js/recall.js":"./js/recall.js?v=4.25","./js/seed.js":"./js/seed.js?v=4.25","./js/spotify.js":"./js/spotify.js?v=4.25","./js/store.js":"./js/store.js?v=4.25","./js/telegram.js":"./js/telegram.js?v=4.25","./js/tools.js":"./js/tools.js?v=4.25","./js/visore.js":"./js/visore.js?v=4.25","./js/vocenaturale.js":"./js/vocenaturale.js?v=4.25","./js/voice.js":"./js/voice.js?v=4.25"}}</script>
+  <script type="module" src="js/main.js?v=4.25"></script>
 </body>
 </html>

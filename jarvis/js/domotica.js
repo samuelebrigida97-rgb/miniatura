@@ -14,7 +14,193 @@ const NOMI = { light: 'luce', switch: 'presa/interruttore', fan: 'ventilatore', 
 
 export function homeReady() {
   const s = getSettings();
-  return !!((s.haUrl && s.haToken) || quick().length || sb() || s.botBle);
+  return !!((s.haUrl && s.haToken) || quick().length || sb() || s.botBle || st());
+}
+
+// ---------- Samsung SmartThings (la TV e il resto) ----------
+// Collegamento una volta sola: il Signore crea su Samsung un codice temporaneo (24 ore);
+// Jarvis lo usa per registrarsi un'«app» SmartThings tutta sua (resta sul dispositivo, mai nel codice pubblico),
+// poi Samsung chiede al Signore il consenso e da lì Jarvis rinnova l'accesso da solo.
+const ST = 'https://api.smartthings.com';
+const ST_SCOPE = 'r:devices:* x:devices:* r:locations:*';
+const stRedirect = () => location.origin + location.pathname.replace(/[^/]*$/, '');
+function st() { return !!getSettings().stRefresh; }
+
+export async function stSetup(pat) {
+  pat = String(pat || '').replace(/[\s"']/g, '');
+  if (!pat) throw new Error('incolla prima il codice temporaneo di SmartThings');
+  const name = `jarvis-${Math.random().toString(36).slice(2, 10)}`;
+  const r = await fetch(`${ST}/v1/apps?signatureType=ST_PADLOCK&requireConfirmation=false`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${pat}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      appName: name, displayName: 'Jarvis', description: 'Assistente vocale Jarvis: comanda TV e casa',
+      appType: 'API_ONLY', classifications: ['CONNECTED_SERVICE'], singleInstance: false,
+      apiOnly: {},
+      oauth: { clientName: 'Jarvis', scope: ST_SCOPE.split(' '), redirectUris: [stRedirect()] },
+    }),
+  });
+  const body = await r.json().catch(() => ({}));
+  if (r.status === 401) throw new Error('Samsung non accetta il codice: forse è scaduto o incollato male. Creane uno nuovo.');
+  if (r.status === 403) throw new Error('al codice manca un permesso: quando lo crei spunta tutte le autorizzazioni (in particolare «Apps»).');
+  if (!r.ok || !body.oauthClientId) throw new Error(`Samsung ha risposto ${r.status}${body.error?.message ? `: ${body.error.message}` : ''}`);
+  saveSettings({ stClientId: body.oauthClientId, stClientSecret: body.oauthClientSecret, stAppId: body.app?.appId || '' });
+  return stAuthorizeUrl();
+}
+
+export function stAuthorizeUrl() {
+  const s = getSettings();
+  if (!s.stClientId) return '';
+  return `${ST}/oauth/authorize?client_id=${encodeURIComponent(s.stClientId)}&response_type=code&redirect_uri=${encodeURIComponent(stRedirect())}&scope=${encodeURIComponent(ST_SCOPE)}&state=jarvis-st`;
+}
+
+async function stTokenCall(params) {
+  const s = getSettings();
+  const r = await fetch(`${ST}/oauth/token`, {
+    method: 'POST',
+    headers: { Authorization: `Basic ${btoa(`${s.stClientId}:${s.stClientSecret}`)}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: s.stClientId, ...params }),
+  });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok || !body.access_token) {
+    const e = new Error(`SmartThings: accesso non rinnovato (${body.error_description || body.error || r.status})`);
+    e.auth = r.status === 400 || r.status === 401;
+    throw e;
+  }
+  saveSettings({ stAccess: body.access_token, stRefresh: body.refresh_token || s.stRefresh, stExpires: Date.now() + (Number(body.expires_in) || 86000) * 1000 });
+  return body.access_token;
+}
+
+// Al ritorno dalla pagina di Samsung: l'indirizzo porta ?code=…&state=jarvis-st
+export async function stFinishLogin() {
+  const u = new URL(location.href);
+  if (u.searchParams.get('state') !== 'jarvis-st') return null;
+  const code = u.searchParams.get('code');
+  const err = u.searchParams.get('error');
+  ['code', 'state', 'error', 'error_description'].forEach((k) => u.searchParams.delete(k));
+  history.replaceState(null, '', u.pathname + (u.search || '') + u.hash);
+  if (err || !code) return `Samsung non ha dato il consenso${err ? ` (${err})` : ''}. Riprova da ⚙ → Casa.`;
+  try {
+    await stTokenCall({ grant_type: 'authorization_code', code, redirect_uri: stRedirect() });
+    stCache.at = 0; cache.at = 0;
+    const list = await stDevices(true);
+    const tv = list.filter((d) => d.tipo === 'media_player').map((d) => d.nome);
+    return `SmartThings collegato ✓${tv.length ? `: vedo ${tv.join(', ')}` : list.length ? `: ${list.length} dispositivi` : ''}.`;
+  } catch (e) { return `Non sono riuscito a completare il collegamento: ${e.message}`; }
+}
+
+let stRefreshing = null;
+async function stToken() {
+  const s = getSettings();
+  if (s.stAccess && Number(s.stExpires) - Date.now() > 300000) return s.stAccess;
+  if (!stRefreshing) stRefreshing = stTokenCall({ grant_type: 'refresh_token', refresh_token: s.stRefresh }).finally(() => { stRefreshing = null; });
+  return stRefreshing;
+}
+
+async function stFetch(path, body) {
+  const go = async () => fetch(`${ST}/v1/${path}`, {
+    method: body ? 'POST' : 'GET',
+    headers: { Authorization: `Bearer ${await stToken()}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  let r;
+  try { r = await go(); } catch { throw new Error('non raggiungo SmartThings: niente rete?'); }
+  if (r.status === 401) { saveSettings({ stExpires: 0 }); r = await go(); }
+  const out = await r.json().catch(() => ({}));
+  if (r.status === 401) throw new Error('SmartThings non mi riconosce più: ricollegalo da ⚙ → Casa');
+  if (!r.ok) {
+    const m = `${out.error?.message || ''} ${JSON.stringify(out.error?.details || '')}`;
+    if (/offline|unreachable|not available|non disponibile/i.test(m) || r.status === 409) throw new Error('la TV non risponde, probabilmente è spenta del tutto: per accenderla a distanza, nella TV attiva Impostazioni → Generale → Gestione dispositivi esterni → «Accendi con dispositivo mobile»');
+    throw new Error(`SmartThings: ${out.error?.message || r.status}`);
+  }
+  return out;
+}
+
+const caps = (d) => new Set((d.components || []).filter((c) => c.id === 'main').flatMap((c) => (c.capabilities || []).map((x) => x.id)));
+function stTipo(d) {
+  const c = caps(d);
+  const ocf = String(d.ocf?.ocfDeviceType || d.deviceTypeName || '');
+  if (c.has('tvChannel') || /tv/i.test(ocf) || (c.has('mediaInputSource') && c.has('audioVolume'))) return 'media_player';
+  if (c.has('switchLevel') || c.has('colorControl') || c.has('colorTemperature')) return 'light';
+  if (c.has('switch')) return 'switch';
+  return null;
+}
+let stCache = { at: 0, list: [] };
+async function stDevices(force = false) {
+  if (!force && Date.now() - stCache.at < 20000) return stCache.list.map((d) => ({ ...d }));
+  const body = await stFetch('devices');
+  const out = [];
+  for (const d of body.items || []) {
+    const tipo = stTipo(d);
+    if (!tipo) continue;
+    out.push({ id: d.deviceId, nome: d.label || d.name || 'Dispositivo', tipo, stato: '', src: 'st', caps: [...caps(d)], a: {} });
+  }
+  await Promise.all(out.slice(0, 10).map(async (d) => {
+    try {
+      const m = (await stFetch(`devices/${d.id}/status`)).components?.main || {};
+      d.stato = m.switch?.switch?.value || '';
+      d.a = {
+        volume: m.audioVolume?.volume?.value,
+        muto: m.audioMute?.mute?.value === 'muted',
+        sorgente: m.mediaInputSource?.inputSource?.value || m['samsungvd.mediaInputSource']?.inputSource?.value,
+        canale: m.tvChannel?.tvChannel?.value, canaleNome: m.tvChannel?.tvChannelName?.value,
+        luminosita: m.switchLevel?.level?.value,
+      };
+    } catch { /* lo stato è un di più */ }
+  }));
+  stCache = { at: Date.now(), list: out };
+  return out.map((d) => ({ ...d }));
+}
+
+function stDescribe(d) {
+  const st8 = d.stato === 'on' ? 'accesa' : d.stato === 'off' ? 'spenta' : 'stato sconosciuto';
+  if (d.tipo !== 'media_player') return `${d.nome} (${NOMI[d.tipo] || d.tipo}, SmartThings): ${d.stato === 'on' ? 'acceso' : d.stato === 'off' ? 'spento' : '?'}${d.a.luminosita != null && d.stato === 'on' ? `, luminosità ${d.a.luminosita}%` : ''}`;
+  const x = [`${d.nome} (TV Samsung): ${st8}`];
+  if (d.stato === 'on') {
+    if (d.a.volume != null) x.push(`volume ${d.a.volume}${d.a.muto ? ' (muto)' : ''}`);
+    if (d.a.sorgente) x.push(`sorgente ${d.a.sorgente}`);
+    if (d.a.canaleNome || d.a.canale) x.push(`canale ${d.a.canale || ''} ${d.a.canaleNome || ''}`.trim());
+  }
+  x.push('comandi (azione): accendi, spegni, «volume» con valore 0-100, «alza volume»/«abbassa volume» (valore = di quanto, di solito 5), muto, togli muto, «canale» con valore = numero, canale su/giù, «apri netflix|youtube|prime video|disney+|spotify|apple tv», «hdmi 1/2/3», «tv» (digitale terrestre), pausa, play');
+  return x.join(', ');
+}
+
+const ST_APPS = { netflix: '3201907018807', youtube: '111299001912', 'prime video': '3201910019365', prime: '3201910019365', amazon: '3201910019365', disney: '3201901017640', spotify: '3201606009684', 'apple tv': '3201807016597' };
+
+async function stCommand(d, azione, valore) {
+  const a = norm(azione);
+  const c = new Set(d.caps || []);
+  const cmd = (capability, command, args) => ({ component: 'main', capability, command, ...(args ? { arguments: args } : {}) });
+  const v = valore == null || valore === '' || Number.isNaN(Number(valore)) ? null : Number(valore);
+  let list = [];
+  const app = Object.keys(ST_APPS).find((k) => a.includes(k));
+  const hdmi = a.match(/hdmi\s*(\d)/);
+  if (app && c.has('custom.launchapp')) list = [cmd('custom.launchapp', 'launchApp', [ST_APPS[app]])];
+  else if (hdmi || /sorgent|ingress|digitale|terrestre|\btv\b$/.test(a)) {
+    const cap = c.has('samsungvd.mediaInputSource') ? 'samsungvd.mediaInputSource' : 'mediaInputSource';
+    list = [cmd(cap, 'setInputSource', [hdmi ? `HDMI${hdmi[1]}` : 'digitalTv'])];
+  } else if (/\bmut|silenzi|zitt/.test(a)) list = [cmd('audioMute', /togli|riattiv|smut|unmut|leva/.test(a) ? 'unmute' : 'mute')];
+  else if (/volum|alza|abbass/.test(a) && !/canal/.test(a)) {
+    const up = /alza|aument|\bsu\b|piu|più/.test(a); const down = /abbass|diminu|\bgiu\b|meno/.test(a);
+    if ((up || down)) {
+      const cur = Number(d.a?.volume);
+      const step = v != null && v > 0 && v <= 50 ? v : 5;
+      list = Number.isFinite(cur) ? [cmd('audioVolume', 'setVolume', [Math.max(0, Math.min(100, cur + (up ? step : -step)))])] : [cmd('audioVolume', up ? 'volumeUp' : 'volumeDown')];
+    } else if (v != null) list = [cmd('audioVolume', 'setVolume', [Math.max(0, Math.min(100, Math.round(v)))])];
+    else list = [cmd('audioVolume', 'volumeUp')];
+  } else if (/canal/.test(a)) {
+    if (v != null) list = [cmd('tvChannel', 'setTvChannel', [String(Math.round(v))])];
+    else list = [cmd('tvChannel', /giu|precedent|indietro|meno/.test(a) ? 'channelDown' : 'channelUp')];
+  } else if (/pausa|ferma/.test(a) && c.has('mediaPlayback')) list = [cmd('mediaPlayback', 'pause')];
+  else if (/play|riprend|riproduc/.test(a) && c.has('mediaPlayback')) list = [cmd('mediaPlayback', 'play')];
+  else if (d.tipo === 'light' && v != null && c.has('switchLevel')) list = [cmd('switchLevel', 'setLevel', [Math.max(1, Math.min(100, Math.round(v)))])];
+  else {
+    const off = /spegn|disattiv|\boff\b/.test(a); const on = /accend|attiv|\bon\b|avvia/.test(a);
+    list = [cmd('switch', off ? 'off' : on ? 'on' : d.stato === 'on' ? 'off' : 'on')];
+  }
+  await stFetch(`devices/${d.id}/commands`, { commands: list });
+  stCache.at = 0;
+  return {};
 }
 
 // ---------- SwitchBot Bot via Bluetooth (senza Hub) ----------
@@ -304,13 +490,15 @@ async function haFetch(path, body) {
 
 let cache = { at: 0, list: [] };
 async function devices(force = false) {
-  if (!ha() && !sb()) return botDevice();
+  if (!ha() && !sb() && !st()) return botDevice();
   if (!force && Date.now() - cache.at < 20000) return cache.list;
-  const [haList, sbList] = await Promise.all([
+  const only = [ha(), sb(), st()].filter(Boolean).length === 1;
+  const [haList, sbList, stList] = await Promise.all([
     ha() ? haDevices() : [],
-    sb() ? sbDevices().catch((e) => { if (!ha()) throw e; return []; }) : [],
+    sb() ? sbDevices().catch((e) => { if (only) throw e; return []; }) : [],
+    st() ? stDevices(force).catch((e) => { if (only && !getSettings().botBle) throw e; return []; }) : [],
   ]);
-  const list = [...haList, ...sbList, ...botDevice()];
+  const list = [...haList, ...sbList, ...stList, ...botDevice()];
   cache = { at: Date.now(), list };
   return list;
 }
@@ -352,6 +540,7 @@ function describe(d) {
       : `${d.nome}: secondo il mio conto ora ${p ? 'accesa' : 'spenta'}. Se il Signore dice che in realtà è al contrario, casa_comando con azione "allinea" e valore 1 (accesa) o 0 (spenta).`;
   }
   if (d.src === 'sb') return sbDescribe(d);
+  if (d.src === 'st') return stDescribe(d);
   if (d.tipo === 'sensor') return `${d.nome}: ${d.stato}${d.a.unit_of_measurement ? ` ${d.a.unit_of_measurement}` : ''}`;
   if (d.tipo === 'binary_sensor') {
     const c = d.a.device_class;
@@ -438,7 +627,7 @@ export function createHomeHandlers() {
     casa_stato: async ({ cosa } = {}) => {
       if (!homeReady()) return { errore: 'La casa non è ancora collegata: si collega da ⚙ → Casa (SwitchBot, Home Assistant o comandi rapidi).' };
       const out = {};
-      if (ha() || sb() || getSettings().botBle) {
+      if (ha() || sb() || st() || getSettings().botBle) {
         let list = await devices(true);
         if (cosa) {
           const n = norm(cosa);
@@ -474,7 +663,7 @@ export function createHomeHandlers() {
       const bestQ = q.map((x) => [Math.max(score(x.nome, testo), score(x.nome, cosa)), x]).sort((a, b) => b[0] - a[0])[0];
       // 2) Home Assistant
       let targets = [];
-      if (ha() || sb() || getSettings().botBle) {
+      if (ha() || sb() || st() || getSettings().botBle) {
         const list = (await devices()).filter((d) => DOMAINS.includes(d.tipo));
         const all = /\btutt[ei]\b/.test(norm(cosa));
         if (all) {
@@ -505,7 +694,7 @@ export function createHomeHandlers() {
         return { fatto: bestQ[1].nome };
       }
       if (!targets.length) {
-        const nomi = ha() || sb() ? (await devices()).slice(0, 30).map((d) => d.nome) : [];
+        const nomi = ha() || sb() || st() ? (await devices()).slice(0, 30).map((d) => d.nome) : [];
         return { errore: `non trovo "${cosa}" in casa`, dispositivi_disponibili: [...nomi, ...q.map((x) => x.nome)] };
       }
       const done = [];
@@ -513,6 +702,7 @@ export function createHomeHandlers() {
       for (const d of targets) {
         if (d.src === 'ble') extra = await botCommand(azione, valore);
         else if (d.src === 'sb') await sbCommand(d, azione, valore, colore);
+        else if (d.src === 'st') extra = { ...extra, ...(await stCommand(d, azione, valore)) };
         else {
           const [domain, service, data] = serviceFor(d, azione, valore, colore);
           await haFetch(`services/${domain}/${service}`, data);
@@ -520,6 +710,7 @@ export function createHomeHandlers() {
         done.push(d.nome);
       }
       if (targets.some((d) => d.src !== 'sb')) cache.at = 0;
+      if (targets.some((d) => d.src === 'st')) stCache.at = 0;
       return { fatto: done.join(', '), azione, ...extra };
     },
   };
@@ -541,6 +732,11 @@ export async function homeTest() {
     cache.at = 0;
     const blocked = list.filter((d) => d.noCloud && !d.ir);
     out.push(`SwitchBot: ${list.length ? list.map((d) => d.nome).join(', ') : 'nessun dispositivo'}${blocked.length ? ` (senza Hub non comandabili da internet: ${blocked.map((d) => d.nome).join(', ')})` : ''}`);
+  }
+  if (st()) {
+    const list = await stDevices(true);
+    cache.at = 0;
+    out.push(`SmartThings: ${list.length ? list.map((d) => `${d.nome}${d.stato ? ` (${d.stato === 'on' ? 'accesa' : 'spenta'})` : ''}`).join(', ') : 'nessun dispositivo comandabile'}`);
   }
   const q = quick();
   if (q.length) out.push(`${q.length} comandi rapidi: ${q.map((x) => x.nome).join(', ')}`);
@@ -569,9 +765,10 @@ function homePromptBase() {
 export async function homeKeys() {
   const keys = quick().map((q) => ({ nome: q.nome, cosa: q.nome, azione: 'attiva' }));
   for (const d of botDevice()) keys.unshift({ nome: d.nome, cosa: d.nome, azione: 'commuta', ble: true, on: d.stato === 'on' });
-  if (ha() || sb()) {
+  if (ha() || sb() || st()) {
     try {
       const list = (await devices()).filter((x) => (!x.noCloud || x.ir) && x.src !== 'ble');
+      for (const d of list.filter((x) => x.src === 'st' && x.tipo === 'media_player').slice(0, 2)) keys.push({ nome: d.nome.length > 14 ? 'TV' : d.nome, cosa: d.nome, azione: 'commuta', on: d.stato === 'on' });
       for (const d of list.filter((x) => x.tipo === 'scene' || x.tipo === 'script').slice(0, 6)) keys.push({ nome: d.nome.replace(/^scena\s+/i, ''), cosa: d.nome, azione: 'attiva' });
       for (const d of list.filter((x) => x.src === 'sb' && ['switch', 'media_player'].includes(x.tipo)).slice(0, 4)) keys.push({ nome: d.nome, cosa: d.nome, azione: 'commuta' });
       const lights = list.filter((x) => x.tipo === 'light');

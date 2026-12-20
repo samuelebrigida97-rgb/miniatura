@@ -9,7 +9,7 @@ import { seedMemories } from './seed.js';
 import { BargeIn, bargeMode } from './bargein.js';
 import { google } from './google.js';
 import { NATURAL_VOICES } from './vocenaturale.js';
-import { homeTest, homeReady, homeKeys, createHomeHandlers, botPair, bleSupported } from './domotica.js';
+import { homeTest, homeReady, homeKeys, createHomeHandlers, botPair, bleSupported, stSetup, stFinishLogin, stAuthorizeUrl } from './domotica.js';
 import { telegramFindChat, telegramReady, telegramPoll, telegramSend, telegramTyping, telegramAlert } from './telegram.js';
 import { groqSelfTest } from './groq.js';
 import { ponteScript, PONTE_VERSIONE } from './ponte-google.gs.js';
@@ -40,7 +40,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.24';
+const JARVIS_VERSION = '4.25';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -1477,6 +1477,8 @@ function openSettings() {
   $('s-bot-nome').value = s.botNome || 'Luce';
   $('s-bot-modo').value = s.botModo || 'pulsante';
   $('s-bot-fasi').value = String(s.botFasi || 1);
+  $('s-st-state').textContent = s.stRefresh ? 'collegata ✓' : s.stClientId ? 'manca il consenso su Samsung: tocca «Collega SmartThings»' : 'non collegata';
+  $('s-st-pat').value = '';
   if (!bleSupported()) $('s-bot-msg').textContent = 'Questo browser non ha il Bluetooth per le pagine web: aprimi con Chrome sul dispositivo vicino al Bot.';
   else if (s.botBle) $('s-bot-msg').textContent = 'Bot collegato ✓';
   $('s-sb-token').value = s.switchbotToken || '';
@@ -1634,6 +1636,20 @@ $('s-tg-find').addEventListener('click', async () => {
     $('s-tg-msg').textContent = `Non va ancora: ${e.message}`;
   }
   btn.textContent = 'Trova la mia chat'; btn.disabled = false;
+});
+
+$('s-st-link').addEventListener('click', async () => {
+  const pat = $('s-st-pat').value;
+  const msg = $('s-st-msg');
+  try {
+    let url;
+    if (pat.trim()) { msg.textContent = 'Mi registro su SmartThings…'; url = await stSetup(pat); $('s-st-pat').value = ''; }
+    else url = stAuthorizeUrl();
+    if (!url) { msg.textContent = 'Incolla prima il codice temporaneo (vedi «Come si collega»).'; return; }
+    msg.textContent = 'Ti porto sulla pagina di Samsung: scegli la casa e tocca «Consenti».';
+    saveSettings(readSettingsForm());
+    setTimeout(() => { location.href = url; }, 600);
+  } catch (e) { msg.textContent = `Non va: ${e.message}`; }
 });
 
 $('s-bot-sync').addEventListener('click', () => {
@@ -2067,6 +2083,7 @@ function offerChrome() {
 
 (async function init() {
   window.__jarvisReady = true;
+  stFinishLogin().then((m) => { if (m) { showJarvis(m); logError(`smartthings: ${m}`); refreshHomeKeys(true); sys('sys-home', homeReady()); } }).catch(() => {});
   document.body.classList.add('is-off');
   tickClock();
   setInterval(tickClock, 1000);

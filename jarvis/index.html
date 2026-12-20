@@ -120,10 +120,31 @@
 
   <dialog id="settings">
     <form method="dialog" class="settings">
-      <h2>IMPOSTAZIONI</h2>
+      <div class="s-head">
+        <h2>IMPOSTAZIONI</h2>
+        <button id="s-save" value="save" class="small">Fatto</button>
+      </div>
+      <nav class="s-tabs" aria-label="Argomenti">
+        <button type="button" data-tab="home">Panoramica</button>
+        <button type="button" data-tab="cervello">Cervello</button>
+        <button type="button" data-tab="voce">Voce e ascolto</button>
+        <button type="button" data-tab="account">Google e Spotify</button>
+        <button type="button" data-tab="casa">Casa</button>
+        <button type="button" data-tab="telefono">Telefono</button>
+        <button type="button" data-tab="altro">Altro</button>
+      </nav>
 
-      <fieldset>
-        <legend>Cervello veloce (Groq, gratis)</legend>
+      <section class="s-tab" data-tab="home">
+        <p class="help tab-intro">Tutto quello che Jarvis può usare, e cosa è già collegato. Tocca una voce per aprirla.</p>
+        <div id="s-overview" class="overview"></div>
+        <p class="help">Le modifiche si salvano da sole.</p>
+      </section>
+
+      <section class="s-tab" data-tab="cervello" hidden>
+        <p class="help tab-intro">Le chiavi che fanno pensare Jarvis. Servono tutte e due: Groq per la velocità, Gemini per posta, agenda, foto e documenti.</p>
+        <details class="card" id="card-groq" data-card="groq">
+          <summary><span class="ic" aria-hidden="true">⚡</span><span class="ct"><b>Groq</b><small>Il cervello veloce: risponde in circa un secondo</small></span><span class="badge" data-badge="groq"></span></summary>
+          <div class="card-body">
         <p id="s-groq-status" class="help"></p>
         <label>Chiave API Groq
           <input id="s-groq" type="text" class="secret" data-lpignore="true" data-1p-ignore autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="gsk_…">
@@ -139,10 +160,11 @@
           </ol>
           <p>Con Groq Jarvis risponde in circa un secondo. Posta, agenda, Drive e foto restano a Gemini: i tuoi dati privati non passano da Groq.</p>
         </details>
-      </fieldset>
-
-      <fieldset>
-        <legend>Cervello (Google Gemini, gratis)</legend>
+          </div>
+        </details>
+        <details class="card" id="card-gemini" data-card="gemini">
+          <summary><span class="ic" aria-hidden="true">🧠</span><span class="ct"><b>Google Gemini</b><small>Il cervello per i dati privati, la vista e la voce naturale</small></span><span class="badge" data-badge="gemini"></span></summary>
+          <div class="card-body">
         <label>Chiave API Gemini
           <input id="s-key" type="text" class="secret" data-lpignore="true" data-1p-ignore autocomplete="off" placeholder="AIza…">
         </label>
@@ -150,10 +172,15 @@
         <label>Modello (lascia vuoto per la scelta automatica)
           <input id="s-model" placeholder="automatico">
         </label>
-      </fieldset>
+          </div>
+        </details>
+      </section>
 
-      <fieldset>
-        <legend>Voce</legend>
+      <section class="s-tab" data-tab="voce" hidden>
+        <p class="help tab-intro">Come parla Jarvis, quanto ti ascolta e quando ti avvisa da solo.</p>
+        <details class="card" id="card-voce" data-card="voce">
+          <summary><span class="ic" aria-hidden="true">🔊</span><span class="ct"><b>Voce</b><small>Voce naturale, velocità e tono</small></span><span class="badge" data-badge="voce"></span></summary>
+          <div class="card-body">
         <label class="check"><input id="s-natural" type="checkbox"> Voce naturale (Gemini, gratis): parla come una persona vera</label>
         <label>Voce naturale
           <select id="s-natural-name"></select>
@@ -177,22 +204,11 @@
           <input id="s-pitch" type="range" min="0.5" max="1.5" step="0.05">
         </label>
         <button type="button" id="s-test" class="small">Prova la voce</button>
-      </fieldset>
-
-      <fieldset>
-        <legend>Posizione</legend>
-        <p id="s-geo" class="help"></p>
-        <label>Città (lascia vuoto per usare la posizione vera del dispositivo)
-          <input id="s-city" placeholder="automatica, dal GPS">
-        </label>
-        <div class="row">
-          <button type="button" id="s-locate" class="small">Rileva adesso</button>
-        </div>
-        <p class="help">Se Chrome chiede il permesso per la posizione, scegli Consenti.</p>
-      </fieldset>
-
-      <fieldset>
-        <legend>Ascolto</legend>
+          </div>
+        </details>
+        <details class="card" id="card-ascolto" data-card="ascolto">
+          <summary><span class="ic" aria-hidden="true">👂</span><span class="ct"><b>Ascolto e interruzioni</b><small>Come fermarlo mentre parla, parole di attivazione</small></span><span class="badge" data-badge="ascolto"></span></summary>
+          <div class="card-body">
         <label>Interrompermi a voce mentre parlo
           <select id="s-barge">
             <option value="media">Attiva · sensibilità media</option>
@@ -213,10 +229,51 @@
           <input id="s-wake" autocomplete="off" placeholder="es. giarvi, ehi amico">
         </label>
         <p class="help">Quando Jarvis è in attesa, in basso compare «ho sentito: …». Se il tablet scrive «Jarvis» in un altro modo, aggiungi qui quella parola.</p>
-      </fieldset>
+          </div>
+        </details>
+        <details class="card" id="card-avvisi" data-card="avvisi">
+          <summary><span class="ic" aria-hidden="true">🔔</span><span class="ct"><b>Avvisi e buongiorno</b><small>Mail importanti a voce e quadro della mattina</small></span><span class="badge" data-badge="avvisi"></span></summary>
+          <div class="card-body">
+        <label class="check"><input id="s-mail-alerts" type="checkbox"> Annunciami a voce le mail importanti appena arrivano (dalle 8 alle 22; pubblicità e newsletter le salto)</label>
+        <label class="check"><input id="s-morning" type="checkbox"> Buongiorno automatico: la prima volta che mi chiami la mattina ti faccio il quadro della giornata</label>
+          </div>
+        </details>
+      </section>
 
-      <fieldset>
-        <legend>Spotify (serve Premium)</legend>
+      <section class="s-tab" data-tab="account" hidden>
+        <p class="help tab-intro">I tuoi account: posta, agenda, Drive e musica.</p>
+        <details class="card" id="card-google" data-card="google">
+          <summary><span class="ic" aria-hidden="true">📧</span><span class="ct"><b>Google</b><small>Gmail, Calendar e Drive (tramite il ponte sul tuo account)</small></span><span class="badge" data-badge="google"></span></summary>
+          <div class="card-body">
+        <p id="s-google-status" class="help"></p>
+        <p class="help">Jarvis usa un piccolo «ponte» che gira sul tuo account Google: lo prepari una volta sola, gratis, in cinque minuti. Le tue mail e le tue foto passano solo tra Google e questo tablet.</p>
+        <details class="help" id="s-google-steps">
+          <summary>Come si collega (una volta sola)</summary>
+          <ol>
+            <li>Tocca <b>Copia il ponte</b> qui sotto.</li>
+            <li>Apri <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a> con il tuo account Google: si apre un progetto nuovo. Cancella tutto quello che c'è scritto e incolla. In alto rinomina il progetto «Ponte Jarvis» e tocca l'icona del dischetto per salvare.</li>
+            <li>In alto a destra tocca <b>Esegui il deployment</b> → <b>Nuovo deployment</b>. Sull'ingranaggio accanto a «Seleziona tipo» scegli <b>App web</b>. «Esegui come»: <b>Me</b>. «Chi ha accesso»: <b>Chiunque</b>. Tocca <b>Esegui il deployment</b>.</li>
+            <li>Google chiede i permessi: <b>Autorizza accesso</b>, scegli il tuo account. Se compare «Google non ha verificato questa app» tocca <b>Avanzate</b> → <b>Vai a Ponte Jarvis</b> → <b>Consenti</b>. È normale: l'app sei tu.</li>
+            <li>Copia l'<b>URL dell'app web</b> (finisce con <code>/exec</code>), incollalo qui sotto e tocca <b>Prova</b>.</li>
+          </ol>
+          <p>Il ponte contiene un codice segreto creato da questo tablet: senza quel codice nessuno può usarlo, anche se conosce l'indirizzo. Non incollarlo in chat e non condividerlo.</p>
+        </details>
+        <div class="row">
+          <button type="button" id="s-google-copy" class="small">Copia il ponte</button>
+        </div>
+        <textarea id="s-google-script" rows="3" readonly spellcheck="false" hidden></textarea>
+        <label>Indirizzo del ponte (URL dell'app web)
+          <input id="s-google-url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec">
+        </label>
+        <div class="row">
+          <button type="button" id="s-google-test" class="small">Prova</button>
+        </div>
+        <div id="s-google-msg" class="help"></div>
+          </div>
+        </details>
+        <details class="card" id="card-spotify" data-card="spotify">
+          <summary><span class="ic" aria-hidden="true">🎵</span><span class="ct"><b>Spotify</b><small>Musica a voce (serve Premium)</small></span><span class="badge" data-badge="spotify"></span></summary>
+          <div class="card-body">
         <p id="s-spotify-status" class="help"></p>
         <label>Client ID
           <input id="s-spotify" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="incollalo qui">
@@ -245,62 +302,21 @@
           </ol>
           <p>Ogni browser va collegato una volta sola. Serve Spotify Premium.</p>
         </details>
-      </fieldset>
-
-      <fieldset>
-        <legend>Sul telefono, con Siri</legend>
-        <p class="help">Come nel video: dici «Ehi Siri, Jarvis», si apre Jarvis, tocchi ATTIVA e ti ascolta subito, senza dire «Jarvis».</p>
-        <ol class="help">
-          <li>Su iPhone apri l'app <b>Comandi</b> → <b>+</b> → <b>Aggiungi azione</b> → cerca <b>Apri URL</b>.</li>
-          <li>Come indirizzo scrivi <code>https://samuelebrigida97-rgb.github.io/miniatura/jarvis/?parla</code></li>
-          <li>Chiama il comando <b>Jarvis</b>. Da ora basta dire «Ehi Siri, Jarvis».</li>
-        </ol>
-        <p class="help">Su Android: apri lo stesso indirizzo in Chrome → ⋮ → <b>Aggiungi a schermata Home</b>, poi «Ok Google, apri Jarvis».</p>
-      </fieldset>
-
-      <fieldset>
-        <legend>Telegram: Jarvis ti scrive sul telefono</legend>
-        <p id="s-tg-status" class="help"></p>
-        <label>Token del bot
-          <input id="s-tg-token" type="text" class="secret" data-lpignore="true" data-1p-ignore autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="123456789:AA…">
-        </label>
-        <div class="row"><button type="button" id="s-tg-find" class="small">Trova la mia chat</button></div>
-        <div id="s-tg-msg" class="help"></div>
-        <details class="help">
-          <summary>Come si collega (tre minuti, gratis)</summary>
-          <ol>
-            <li>Su Telegram cerca <b>@BotFather</b>, scrivi <code>/newbot</code>, dai un nome (es. Jarvis) e un nome utente che finisce in <code>bot</code>.</li>
-            <li>BotFather ti dà un <b>token</b>: copialo e incollalo qui sopra.</li>
-            <li>Apri il tuo nuovo bot, tocca <b>Avvia</b> e scrivigli «ciao». Poi qui tocca <b>Trova la mia chat</b>.</li>
-          </ol>
-          <p>Poi basta dire: «Jarvis, mandami su Telegram la lista della spesa». E da fuori casa puoi scrivere al bot come a una persona («accendi il riscaldamento», «cosa ho domani?»): il tablet acceso a casa ti risponde.</p>
+          </div>
         </details>
-        <label class="check"><input id="s-tg-listen" type="checkbox"> Rispondi ai miei messaggi su Telegram da questo dispositivo (lascialo acceso solo sul tablet di casa)</label>
-        <label class="check"><input id="s-tg-alerts" type="checkbox"> Mandami anche su Telegram promemoria, appuntamenti e mail importanti</label>
-        <label class="check"><input id="s-mail-alerts" type="checkbox"> Annunciami a voce le mail importanti appena arrivano (dalle 8 alle 22; pubblicità e newsletter le salto)</label>
-        <label class="check"><input id="s-morning" type="checkbox"> Buongiorno automatico: la prima volta che mi chiami la mattina ti faccio il quadro della giornata</label>
-      </fieldset>
+      </section>
 
-      <fieldset>
-        <legend>Casa: domotica</legend>
+      <section class="s-tab" data-tab="casa" hidden>
+        <p class="help tab-intro">Le cose di casa che Jarvis comanda. Collega solo quelle che hai.</p>
+        <div class="casa-top">
         <p id="s-casa-status" class="help"></p>
-        <p class="help"><b>TV Samsung (SmartThings)</b>: <span id="s-st-state">non collegata</span></p>
-        <details class="help">
-          <summary>Come si collega (una volta sola, 2 minuti)</summary>
-          <ol>
-            <li>Apri <a href="https://account.smartthings.com/tokens" target="_blank" rel="noopener">account.smartthings.com/tokens</a> e accedi con il tuo account Samsung.</li>
-            <li>Tocca «Genera nuovo token», chiamalo Jarvis e <b>spunta tutte le caselle</b> delle autorizzazioni. Poi «Genera token».</li>
-            <li>Copia il codice che compare e incollalo qui sotto, poi tocca «Collega SmartThings».</li>
-            <li>Si apre la pagina di Samsung: scegli la tua casa e tocca «Consenti». Torni qui da solo.</li>
-          </ol>
-          <p>Il codice serve una volta sola e non viene salvato: Jarvis lo usa per crearsi un accesso suo, che si rinnova da solo. Per accendere la TV a distanza, nella TV attiva Impostazioni → Generale → Gestione dispositivi esterni → «Accendi con dispositivo mobile».</p>
-        </details>
-        <label>Codice temporaneo SmartThings
-          <input id="s-st-pat" type="text" class="secret" data-lpignore="true" data-1p-ignore autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="incolla qui il token di SmartThings">
-        </label>
-        <div class="row"><button type="button" id="s-st-link" class="small">Collega SmartThings</button></div>
-        <div id="s-st-msg" class="help"></div>
-        <p class="help"><b>Bot SwitchBot senza Hub</b>: Jarvis lo comanda via Bluetooth, se il dispositivo con Jarvis è a pochi metri. Funziona con Chrome su Android, Windows, Mac e ChromeOS (non su iPhone e iPad).</p>
+        <div class="row"><button type="button" id="s-casa-test" class="small">Prova la casa</button></div>
+        <div id="s-casa-msg" class="help"></div>
+        </div>
+        <details class="card" id="card-bot" data-card="bot">
+          <summary><span class="ic" aria-hidden="true">💡</span><span class="ct"><b>Luce con il Bot SwitchBot</b><small>Via Bluetooth, senza Hub: il tablet deve stare a pochi metri</small></span><span class="badge" data-badge="bot"></span></summary>
+          <div class="card-body">
+        <p class="help">Jarvis lo comanda via Bluetooth, se il dispositivo con Jarvis è a pochi metri. Funziona con Chrome su Android, Windows, Mac e ChromeOS (non su iPhone e iPad).</p>
         <label>Nome della cosa che preme il Bot
           <input id="s-bot-nome" type="text" autocomplete="off" placeholder="Luce">
         </label>
@@ -322,7 +338,33 @@
         <p class="help">Il Bot non vede la luce: Jarvis tiene il conto delle pressioni. Se qualcuno preme il tasto a mano, tocca «Adesso la luce è spenta» quando è spenta, oppure di' «Jarvis, la luce è al livello 2».</p>
         <div class="row"><button type="button" id="s-bot-pair" class="small">Collega il Bot via Bluetooth</button> <button type="button" id="s-bot-all" class="small">Non lo trovi? Mostra tutto</button></div>
         <div id="s-bot-msg" class="help"></div>
-        <p class="help">Con l'<b>Hub SwitchBot</b> invece si comanda da internet: inserisci qui sotto token e segreto dell'app.</p>
+          </div>
+        </details>
+        <details class="card" id="card-tv" data-card="tv">
+          <summary><span class="ic" aria-hidden="true">📺</span><span class="ct"><b>TV Samsung</b><small>Con SmartThings: accendi, volume, canali, app</small></span><span class="badge" data-badge="tv"></span></summary>
+          <div class="card-body">
+        <p class="help">Stato: <span id="s-st-state">non collegata</span></p>
+        <details class="help">
+          <summary>Come si collega (una volta sola, 2 minuti)</summary>
+          <ol>
+            <li>Apri <a href="https://account.smartthings.com/tokens" target="_blank" rel="noopener">account.smartthings.com/tokens</a> e accedi con il tuo account Samsung.</li>
+            <li>Tocca «Genera nuovo token», chiamalo Jarvis e <b>spunta tutte le caselle</b> delle autorizzazioni. Poi «Genera token».</li>
+            <li>Copia il codice che compare e incollalo qui sotto, poi tocca «Collega SmartThings».</li>
+            <li>Si apre la pagina di Samsung: scegli la tua casa e tocca «Consenti». Torni qui da solo.</li>
+          </ol>
+          <p>Il codice serve una volta sola e non viene salvato: Jarvis lo usa per crearsi un accesso suo, che si rinnova da solo. Per accendere la TV a distanza, nella TV attiva Impostazioni → Generale → Gestione dispositivi esterni → «Accendi con dispositivo mobile».</p>
+        </details>
+        <label>Codice temporaneo SmartThings
+          <input id="s-st-pat" type="text" class="secret" data-lpignore="true" data-1p-ignore autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="incolla qui il token di SmartThings">
+        </label>
+        <div class="row"><button type="button" id="s-st-link" class="small">Collega SmartThings</button></div>
+        <div id="s-st-msg" class="help"></div>
+          </div>
+        </details>
+        <details class="card" id="card-sbhub" data-card="sbhub">
+          <summary><span class="ic" aria-hidden="true">📡</span><span class="ct"><b>SwitchBot con Hub</b><small>Solo se hai l'Hub: comandi anche da fuori casa</small></span><span class="badge" data-badge="sbhub"></span></summary>
+          <div class="card-body">
+        <p class="help">Solo se hai l'<b>Hub SwitchBot</b> (Hub Mini o Hub 2): così luci e telecomandi si comandano anche da fuori casa. Inserisci token e segreto dell'app.</p>
         <label>SwitchBot: token
           <input id="s-sb-token" type="text" class="secret" data-lpignore="true" data-1p-ignore autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="dall'app SwitchBot">
         </label>
@@ -338,60 +380,94 @@
           </ol>
           <p>Serve il <b>ponte Google</b> collegato (⚙ → Google). Per comandare il pulsante Bot da internet serve anche l'<b>Hub SwitchBot</b> (Hub Mini o Hub 2); con l'Hub puoi aggiungere nell'app SwitchBot anche il telecomando della TV, e Jarvis comanda pure quella.</p>
         </details>
+          </div>
+        </details>
+        <details class="card" id="card-ha" data-card="ha">
+          <summary><span class="ic" aria-hidden="true">🏠</span><span class="ct"><b>Home Assistant</b><small>Per chi ha Home Assistant: luci, prese, termostati…</small></span><span class="badge" data-badge="ha"></span></summary>
+          <div class="card-body">
         <label>Indirizzo di Home Assistant (https)
           <input id="s-ha-url" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://casa.duckdns.org:8123 oppure https://xxxx.ui.nabu.casa">
         </label>
         <label>Token di accesso a lungo termine
           <input id="s-ha-token" type="text" class="secret" data-lpignore="true" data-1p-ignore autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="eyJ…">
         </label>
-        <label>Comandi rapidi (uno per riga: nome = indirizzo https)
-          <textarea id="s-casa-comandi" rows="3" spellcheck="false" placeholder="luce camera = https://…&#10;scena cinema = https://…"></textarea>
-        </label>
-        <div class="row"><button type="button" id="s-casa-test" class="small">Prova la casa</button></div>
-        <div id="s-casa-msg" class="help"></div>
         <details class="help">
           <summary>Come si collega</summary>
-          <p><b>Con Home Assistant</b> (consigliato: comanda Philips Hue, prese, termostati, tapparelle, TV e quasi tutto):</p>
           <ol>
             <li>In Home Assistant tocca il tuo profilo in basso a sinistra → <b>Sicurezza</b> → <b>Token di accesso a lungo termine</b> → <b>Crea token</b>, chiamalo Jarvis e incollalo qui sopra.</li>
             <li>Nel file <code>configuration.yaml</code> di Home Assistant aggiungi queste righe e riavvia:<br><code>http:<br>&nbsp;&nbsp;cors_allowed_origins:<br>&nbsp;&nbsp;&nbsp;&nbsp;- https://samuelebrigida97-rgb.github.io</code></li>
-            <li>L'indirizzo deve essere <b>https</b> (Home Assistant Cloud, DuckDNS con certificato, o simili). Tocca <b>Prova la casa</b>.</li>
+            <li>L'indirizzo deve essere <b>https</b> (Home Assistant Cloud, DuckDNS con certificato, o simili). Poi tocca <b>Prova la casa</b> in cima a questa pagina.</li>
           </ol>
-          <p><b>Con i comandi rapidi</b>: qualsiasi cosa si attivi aprendo un indirizzo web (webhook di Home Assistant, IFTTT, Shelly, routine di Alexa con Voice Monkey). Scrivi una riga per comando, per esempio <code>luci soggiorno = https://…</code>. Aggiungi <code>[post]</code> in fondo se il servizio vuole POST.</p>
-          <p>Poi basta dire: «Jarvis, accendi la luce del soggiorno», «spegni tutte le luci», «metti la scena cinema», «porta il riscaldamento a ventuno gradi».</p>
         </details>
-      </fieldset>
+          </div>
+        </details>
+        <details class="card" id="card-quick" data-card="quick">
+          <summary><span class="ic" aria-hidden="true">🔗</span><span class="ct"><b>Comandi rapidi</b><small>Webhook e routine: un nome, un indirizzo</small></span><span class="badge" data-badge="quick"></span></summary>
+          <div class="card-body">
+        <label>Comandi rapidi (uno per riga: nome = indirizzo https)
+          <textarea id="s-casa-comandi" rows="3" spellcheck="false" placeholder="luce camera = https://…&#10;scena cinema = https://…"></textarea>
+        </label>
+        <p class="help">Qualsiasi cosa si attivi aprendo un indirizzo web (webhook di Home Assistant, IFTTT, Shelly, routine di Alexa con Voice Monkey). Una riga per comando, per esempio <code>luci soggiorno = https://…</code>. Aggiungi <code>[post]</code> in fondo se il servizio vuole POST.</p>
+          </div>
+        </details>
+      </section>
 
-      <fieldset>
-        <legend>Google: posta, agenda e Drive</legend>
-        <p id="s-google-status" class="help"></p>
-        <p class="help">Jarvis usa un piccolo «ponte» che gira sul tuo account Google: lo prepari una volta sola, gratis, in cinque minuti. Le tue mail e le tue foto passano solo tra Google e questo tablet.</p>
-        <details class="help" id="s-google-steps">
-          <summary>Come si collega (una volta sola)</summary>
+      <section class="s-tab" data-tab="telefono" hidden>
+        <p class="help tab-intro">Jarvis anche sul telefono: ti scrive, ti risponde, si apre con Siri.</p>
+        <details class="card" id="card-telegram" data-card="telegram">
+          <summary><span class="ic" aria-hidden="true">✈️</span><span class="ct"><b>Telegram</b><small>Jarvis ti scrive e ti risponde da fuori casa</small></span><span class="badge" data-badge="telegram"></span></summary>
+          <div class="card-body">
+        <p id="s-tg-status" class="help"></p>
+        <label>Token del bot
+          <input id="s-tg-token" type="text" class="secret" data-lpignore="true" data-1p-ignore autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="123456789:AA…">
+        </label>
+        <div class="row"><button type="button" id="s-tg-find" class="small">Trova la mia chat</button></div>
+        <div id="s-tg-msg" class="help"></div>
+        <details class="help">
+          <summary>Come si collega (tre minuti, gratis)</summary>
           <ol>
-            <li>Tocca <b>Copia il ponte</b> qui sotto.</li>
-            <li>Apri <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a> con il tuo account Google: si apre un progetto nuovo. Cancella tutto quello che c'è scritto e incolla. In alto rinomina il progetto «Ponte Jarvis» e tocca l'icona del dischetto per salvare.</li>
-            <li>In alto a destra tocca <b>Esegui il deployment</b> → <b>Nuovo deployment</b>. Sull'ingranaggio accanto a «Seleziona tipo» scegli <b>App web</b>. «Esegui come»: <b>Me</b>. «Chi ha accesso»: <b>Chiunque</b>. Tocca <b>Esegui il deployment</b>.</li>
-            <li>Google chiede i permessi: <b>Autorizza accesso</b>, scegli il tuo account. Se compare «Google non ha verificato questa app» tocca <b>Avanzate</b> → <b>Vai a Ponte Jarvis</b> → <b>Consenti</b>. È normale: l'app sei tu.</li>
-            <li>Copia l'<b>URL dell'app web</b> (finisce con <code>/exec</code>), incollalo qui sotto e tocca <b>Prova</b>.</li>
+            <li>Su Telegram cerca <b>@BotFather</b>, scrivi <code>/newbot</code>, dai un nome (es. Jarvis) e un nome utente che finisce in <code>bot</code>.</li>
+            <li>BotFather ti dà un <b>token</b>: copialo e incollalo qui sopra.</li>
+            <li>Apri il tuo nuovo bot, tocca <b>Avvia</b> e scrivigli «ciao». Poi qui tocca <b>Trova la mia chat</b>.</li>
           </ol>
-          <p>Il ponte contiene un codice segreto creato da questo tablet: senza quel codice nessuno può usarlo, anche se conosce l'indirizzo. Non incollarlo in chat e non condividerlo.</p>
+          <p>Poi basta dire: «Jarvis, mandami su Telegram la lista della spesa». E da fuori casa puoi scrivere al bot come a una persona («accendi il riscaldamento», «cosa ho domani?»): il tablet acceso a casa ti risponde.</p>
         </details>
-        <div class="row">
-          <button type="button" id="s-google-copy" class="small">Copia il ponte</button>
-        </div>
-        <textarea id="s-google-script" rows="3" readonly spellcheck="false" hidden></textarea>
-        <label>Indirizzo del ponte (URL dell'app web)
-          <input id="s-google-url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec">
+        <label class="check"><input id="s-tg-listen" type="checkbox"> Rispondi ai miei messaggi su Telegram da questo dispositivo (lascialo acceso solo sul tablet di casa)</label>
+        <label class="check"><input id="s-tg-alerts" type="checkbox"> Mandami anche su Telegram promemoria, appuntamenti e mail importanti</label>
+          </div>
+        </details>
+        <details class="card" id="card-siri" data-card="siri">
+          <summary><span class="ic" aria-hidden="true">📱</span><span class="ct"><b>Siri e schermata Home</b><small>Aprire Jarvis con la voce dal telefono</small></span><span class="badge" data-badge="siri"></span></summary>
+          <div class="card-body">
+        <p class="help">Come nel video: dici «Ehi Siri, Jarvis», si apre Jarvis, tocchi ATTIVA e ti ascolta subito, senza dire «Jarvis».</p>
+        <ol class="help">
+          <li>Su iPhone apri l'app <b>Comandi</b> → <b>+</b> → <b>Aggiungi azione</b> → cerca <b>Apri URL</b>.</li>
+          <li>Come indirizzo scrivi <code>https://samuelebrigida97-rgb.github.io/miniatura/jarvis/?parla</code></li>
+          <li>Chiama il comando <b>Jarvis</b>. Da ora basta dire «Ehi Siri, Jarvis».</li>
+        </ol>
+        <p class="help">Su Android: apri lo stesso indirizzo in Chrome → ⋮ → <b>Aggiungi a schermata Home</b>, poi «Ok Google, apri Jarvis».</p>
+          </div>
+        </details>
+      </section>
+
+      <section class="s-tab" data-tab="altro" hidden>
+        <p class="help tab-intro">Posizione, memoria e strumenti per quando qualcosa non va.</p>
+        <details class="card" id="card-posizione" data-card="posizione">
+          <summary><span class="ic" aria-hidden="true">📍</span><span class="ct"><b>Posizione</b><small>Per meteo e orari</small></span><span class="badge" data-badge="posizione"></span></summary>
+          <div class="card-body">
+        <p id="s-geo" class="help"></p>
+        <label>Città (lascia vuoto per usare la posizione vera del dispositivo)
+          <input id="s-city" placeholder="automatica, dal GPS">
         </label>
         <div class="row">
-          <button type="button" id="s-google-test" class="small">Prova</button>
+          <button type="button" id="s-locate" class="small">Rileva adesso</button>
         </div>
-        <div id="s-google-msg" class="help"></div>
-      </fieldset>
-
-      <fieldset>
-        <legend>Porta la memoria su un altro dispositivo</legend>
+        <p class="help">Se Chrome chiede il permesso per la posizione, scegli Consenti.</p>
+          </div>
+        </details>
+        <details class="card" id="card-trasferisci" data-card="trasferisci">
+          <summary><span class="ic" aria-hidden="true">📦</span><span class="ct"><b>Porta la memoria su un altro dispositivo</b><small>Per passare tutto al tablet</small></span><span class="badge" data-badge="trasferisci"></span></summary>
+          <div class="card-body">
         <p class="help">Ogni dispositivo ha la sua memoria. Per portare ricordi, diario, liste, promemoria, ordini di 3B Studio, chiavi e collegamento Google su un altro: qui premi Copia, apri Jarvis sull'altro dispositivo, incolla nel riquadro e premi Importa.</p>
         <textarea id="s-transfer" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Il codice comparirà qui, oppure incollalo qui"></textarea>
         <div class="row">
@@ -399,10 +475,20 @@
           <button type="button" id="s-import" class="small ghost">Importa</button>
         </div>
         <div id="s-transfer-msg" class="help"></div>
-      </fieldset>
-
-      <fieldset>
-        <legend>Diagnostica</legend>
+          </div>
+        </details>
+        <details class="card" id="card-memoria" data-card="memoria">
+          <summary><span class="ic" aria-hidden="true">🗂️</span><span class="ct"><b>Memoria</b><small>Cosa ricorda di te</small></span><span class="badge" data-badge="memoria"></span></summary>
+          <div class="card-body">
+        <ul id="s-memories" class="memories"></ul>
+        <div class="row">
+          <button type="button" id="s-reset-chat" class="small">Dimentica la conversazione</button>
+        </div>
+          </div>
+        </details>
+        <details class="card" id="card-diagnostica" data-card="diagnostica">
+          <summary><span class="ic" aria-hidden="true">🛠️</span><span class="ct"><b>Diagnostica</b><small>Prove, aggiornamenti e rapporto</small></span><span class="badge" data-badge="diagnostica"></span></summary>
+          <div class="card-body">
         <div class="row">
           <button type="button" id="s-test-brain" class="small">Prova il cervello</button>
           <button type="button" id="s-update" class="small ghost">Cerca aggiornamenti</button>
@@ -416,20 +502,10 @@
         </div>
         <div id="s-test-result" class="help"></div>
         <pre id="s-diag" class="diag"></pre>
-      </fieldset>
+          </div>
+        </details>
+      </section>
 
-      <fieldset>
-        <legend>Memoria</legend>
-        <ul id="s-memories" class="memories"></ul>
-        <div class="row">
-          <button type="button" id="s-reset-chat" class="small">Dimentica la conversazione</button>
-        </div>
-      </fieldset>
-
-      <div class="row end">
-        <span class="help">Le modifiche si salvano da sole.</span>
-        <button id="s-save" value="save" class="small">Fatto</button>
-      </div>
     </form>
   </dialog>
 
@@ -449,7 +525,7 @@
       setTimeout(function () { if (!window.__jarvisReady) show('il programma non si è avviato (file non caricati: prova a ricaricare la pagina)'); }, 6000);
     })();
   </script>
-  <script type="importmap" id="versioni">{"imports":{"./js/bargein.js":"./js/bargein.js?v=4.25","./js/brain.js":"./js/brain.js?v=4.25","./js/domotica.js":"./js/domotica.js?v=4.25","./js/extra.js":"./js/extra.js?v=4.25","./js/google.js":"./js/google.js?v=4.25","./js/groq.js":"./js/groq.js?v=4.25","./js/main.js":"./js/main.js?v=4.25","./js/neural.js":"./js/neural.js?v=4.25","./js/platform.js":"./js/platform.js?v=4.25","./js/ponte-google.gs.js":"./js/ponte-google.gs.js?v=4.25","./js/recall.js":"./js/recall.js?v=4.25","./js/seed.js":"./js/seed.js?v=4.25","./js/spotify.js":"./js/spotify.js?v=4.25","./js/store.js":"./js/store.js?v=4.25","./js/telegram.js":"./js/telegram.js?v=4.25","./js/tools.js":"./js/tools.js?v=4.25","./js/visore.js":"./js/visore.js?v=4.25","./js/vocenaturale.js":"./js/vocenaturale.js?v=4.25","./js/voice.js":"./js/voice.js?v=4.25"}}</script>
-  <script type="module" src="js/main.js?v=4.25"></script>
+  <script type="importmap" id="versioni">{"imports":{"./js/bargein.js":"./js/bargein.js?v=4.26","./js/brain.js":"./js/brain.js?v=4.26","./js/domotica.js":"./js/domotica.js?v=4.26","./js/extra.js":"./js/extra.js?v=4.26","./js/google.js":"./js/google.js?v=4.26","./js/groq.js":"./js/groq.js?v=4.26","./js/main.js":"./js/main.js?v=4.26","./js/neural.js":"./js/neural.js?v=4.26","./js/platform.js":"./js/platform.js?v=4.26","./js/ponte-google.gs.js":"./js/ponte-google.gs.js?v=4.26","./js/recall.js":"./js/recall.js?v=4.26","./js/seed.js":"./js/seed.js?v=4.26","./js/spotify.js":"./js/spotify.js?v=4.26","./js/store.js":"./js/store.js?v=4.26","./js/telegram.js":"./js/telegram.js?v=4.26","./js/tools.js":"./js/tools.js?v=4.26","./js/visore.js":"./js/visore.js?v=4.26","./js/vocenaturale.js":"./js/vocenaturale.js?v=4.26","./js/voice.js":"./js/voice.js?v=4.26"}}</script>
+  <script type="module" src="js/main.js?v=4.26"></script>
 </body>
 </html>

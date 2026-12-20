@@ -40,7 +40,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.25';
+const JARVIS_VERSION = '4.26';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -804,12 +804,12 @@ async function quickCommand(raw) {
   if (/^(collega|collegami|connetti|collegati|connettiti|attiva)( a| con)? spotify$|^spotify collega$/.test(t)) {
     if (spotify.isConnected()) return 'Spotify è già collegato, Signore. Dimmi cosa vuoi sentire.';
     if (!getSettings().spotifyClientId) {
-      setTimeout(openSettings, 400);
+      setTimeout(() => openSettings('spotify'), 400);
       return 'Mi manca il Client ID di Spotify, Signore. Ti ho aperto le impostazioni: nel riquadro Spotify c\'è scritto cosa fare, è una procedura da fare una volta sola.';
     }
     const idProblem = clientIdProblem(getSettings().spotifyClientId);
     if (idProblem) {
-      setTimeout(openSettings, 400);
+      setTimeout(() => openSettings('spotify'), 400);
       return `Non posso nemmeno provarci, Signore. ${idProblem}`;
     }
     await say('Ti porto alla pagina di Spotify, Signore: dai il permesso e torno subito.');
@@ -988,7 +988,7 @@ function handle(text) {
 function errorMessage(e) {
   if (!(e instanceof BrainError)) { logError(`js: ${e && e.stack ? e.stack.slice(0, 400) : e}`); return `Qualcosa si è rotto nei miei circuiti, Signore: ${e.message}`; }
   switch (e.kind) {
-    case 'no-key': openSettings(); return 'Signore, mi manca il cervello: incolla la chiave Gemini nelle impostazioni.';
+    case 'no-key': openSettings('gemini'); return 'Signore, mi manca il cervello: incolla la chiave Gemini nelle impostazioni.';
     case 'bad-key': sys('sys-brain', false, true); return 'La chiave Gemini non funziona, Signore. Controllala nelle impostazioni.';
     case 'quota': return e.daily
       ? 'Ho finito tutte le richieste gratuite di oggi, Signore. Google me ne ridà domani.'
@@ -1439,9 +1439,10 @@ function fillDiag() {
 }
 
 let settingsBefore = null;
-function openSettings() {
+function openSettings(focus) {
   const s = getSettings();
-  if (!$('settings').open) settingsBefore = s;
+  const wasOpen = $('settings').open;
+  if (!wasOpen) settingsBefore = s;
   $('s-key').value = s.geminiKey;
   $('s-model').value = s.geminiModel;
   $('s-rate').value = s.rate;
@@ -1479,6 +1480,7 @@ function openSettings() {
   $('s-bot-fasi').value = String(s.botFasi || 1);
   $('s-st-state').textContent = s.stRefresh ? 'collegata ✓' : s.stClientId ? 'manca il consenso su Samsung: tocca «Collega SmartThings»' : 'non collegata';
   $('s-st-pat').value = '';
+  const stHelp = document.querySelector('#card-tv details.help'); if (stHelp) stHelp.open = !s.stRefresh;
   if (!bleSupported()) $('s-bot-msg').textContent = 'Questo browser non ha il Bluetooth per le pagine web: aprimi con Chrome sul dispositivo vicino al Bot.';
   else if (s.botBle) $('s-bot-msg').textContent = 'Bot collegato ✓';
   $('s-sb-token').value = s.switchbotToken || '';
@@ -1493,7 +1495,103 @@ function openSettings() {
   fillVoices();
   fillMemories();
   fillDiag();
+  refreshSettingsBadges();
+  const card = typeof focus === 'string' ? focus : '';
+  if (card) showSettingsTab(tabOfCard(card), card);
+  else if (!wasOpen) showSettingsTab('home');
   if (!$('settings').open) $('settings').showModal();
+}
+
+// ---------- impostazioni per argomento ----------
+// Ogni riquadro dice se quella cosa è collegata. La Panoramica le mostra tutte insieme.
+function cardStatus() {
+  const s = getSettings();
+  const ok = (t = 'Collegato') => ['ok', t];
+  const todo = (t = 'Da collegare') => ['todo', t];
+  const opt = (t = 'Facoltativo') => ['opt', t];
+  const qn = (s.casaComandi || '').split('\n').filter((l) => /=\s*https?:/.test(l)).length;
+  return {
+    groq: s.groqKey ? ok('Attivo') : todo(),
+    gemini: s.geminiKey ? ok('Attivo') : todo(),
+    voce: s.naturalVoice === false ? ['info', 'Voce del dispositivo'] : ['info', 'Voce naturale'],
+    ascolto: s.voiceLevel ? ok('Tarato') : opt('Da tarare'),
+    avvisi: s.mailAlerts !== false || s.morningBrief !== false ? ok('Attivi') : opt('Spenti'),
+    google: google.ready() ? ok() : todo(),
+    spotify: spotify.isConnected() ? ok() : opt(),
+    bot: s.botBle ? ok() : opt(),
+    tv: s.stRefresh ? ok() : s.stClientId ? ['warn', 'Manca «Consenti»'] : todo(),
+    sbhub: s.switchbotToken && s.switchbotSecret ? ok() : opt('Solo con Hub'),
+    ha: s.haUrl && s.haToken ? ok() : opt(),
+    quick: qn ? ok(`${qn} comandi`) : opt(),
+    telegram: telegramReady() ? ok() : opt(),
+    siri: opt(),
+    posizione: knownLocation() || s.place ? ok('Rilevata') : todo('Non rilevata'),
+    trasferisci: ['info', ''],
+    memoria: ['info', ''],
+    diagnostica: ['info', ''],
+  };
+}
+
+function tabOfCard(card) {
+  const el = document.getElementById(`card-${card}`);
+  return el?.closest('.s-tab')?.dataset.tab || 'home';
+}
+
+function showSettingsTab(tab, card) {
+  document.querySelectorAll('#settings .s-tab').forEach((sec) => { sec.hidden = sec.dataset.tab !== tab; });
+  document.querySelectorAll('#settings .s-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+  document.querySelector(`#settings .s-tabs button[data-tab="${tab}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  try { sessionStorage.setItem('jarvis.settingsTab', tab); } catch { /* ignore */ }
+  const form = document.querySelector('#settings form');
+  if (card) {
+    const el = document.getElementById(`card-${card}`);
+    if (el) { el.open = true; setTimeout(() => el.scrollIntoView({ block: 'start', behavior: 'smooth' }), 60); }
+  } else if (form) form.scrollTop = 0;
+  const d = $('settings'); if (d) d.scrollTop = 0;
+}
+
+function refreshSettingsBadges() {
+  const st = cardStatus();
+  for (const el of document.querySelectorAll('#settings [data-badge]')) {
+    const [kind, text] = st[el.dataset.badge] || ['info', ''];
+    el.className = `badge ${kind}`;
+    el.textContent = text;
+    el.hidden = !text;
+  }
+  // un pallino sugli argomenti dove manca qualcosa di importante
+  document.querySelectorAll('#settings .s-tabs button').forEach((b) => {
+    const sec = document.querySelector(`#settings .s-tab[data-tab="${b.dataset.tab}"]`);
+    const missing = sec && [...sec.querySelectorAll('[data-badge]')].some((x) => /todo|warn/.test(x.className));
+    b.classList.toggle('needs', !!missing);
+  });
+  // Panoramica: una piastrella per ogni collegamento
+  const ov = $('s-overview');
+  if (ov) {
+    ov.textContent = '';
+    for (const c of document.querySelectorAll('#settings details.card')) {
+      const id = c.dataset.card;
+      const [kind, text] = st[id] || ['info', ''];
+      if (kind === 'info') continue;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `tile ${kind}`;
+      const ic = c.querySelector('.ic')?.textContent || '';
+      const name = c.querySelector('.ct b')?.textContent || id;
+      b.innerHTML = '<span class="ic"></span><span class="tn"></span><span class="badge"></span>';
+      b.children[0].textContent = ic;
+      b.children[1].textContent = name;
+      b.children[2].textContent = text;
+      b.children[2].className = `badge ${kind}`;
+      b.addEventListener('click', () => showSettingsTab(tabOfCard(id), id));
+      ov.append(b);
+    }
+  }
+}
+
+document.querySelectorAll('#settings .s-tabs button').forEach((b) => b.addEventListener('click', () => showSettingsTab(b.dataset.tab)));
+{
+  let t;
+  document.querySelector('#settings form').addEventListener('input', () => { clearTimeout(t); t = setTimeout(refreshSettingsBadges, 600); });
 }
 
 function readSettingsForm() {
@@ -1530,7 +1628,7 @@ function readSettingsForm() {
   };
 }
 
-$('btn-settings').addEventListener('click', openSettings);
+$('btn-settings').addEventListener('click', () => openSettings());
 $('s-rate').addEventListener('input', (e) => { $('s-rate-v').textContent = e.target.value; });
 $('s-pitch').addEventListener('input', (e) => { $('s-pitch-v').textContent = e.target.value; });
 
@@ -1613,7 +1711,7 @@ $('s-calibrate').addEventListener('click', () => {
 $('btn-report').addEventListener('click', async () => {
   const how = await sendReport();
   if (how === 'copiato') showJarvis('Rapporto copiato, Signore: apri la chat con Claude e incollalo.');
-  if (how === 'manuale') { openSettings(); $('s-diag').textContent = reportText; }
+  if (how === 'manuale') { openSettings('diagnostica'); $('s-diag').textContent = reportText; }
 });
 $('s-report').addEventListener('click', async () => {
   reportText = buildReport($('s-report-note').value.trim());
@@ -1649,7 +1747,7 @@ $('s-st-link').addEventListener('click', async () => {
     msg.textContent = 'Ti porto sulla pagina di Samsung: scegli la casa e tocca «Consenti».';
     saveSettings(readSettingsForm());
     setTimeout(() => { location.href = url; }, 600);
-  } catch (e) { msg.textContent = `Non va: ${e.message}`; }
+  } catch (e) { msg.textContent = `Non va: ${e.message}`; logError(`smartthings: ${e.message}`); }
 });
 
 $('s-bot-sync').addEventListener('click', () => {
@@ -2063,7 +2161,7 @@ async function boot(auto) {
     chip.hidden = false;
     document.addEventListener('pointerdown', () => { chip.hidden = true; mouth.lastProblem = ''; sys('sys-voice', true); }, { once: true, capture: true });
   }
-  if (!getSettings().geminiKey) openSettings();
+  if (!getSettings().geminiKey) openSettings('gemini');
   await flushQueue();
   listenAgain();
   // se l'ultima volta l'app è stata chiusa senza saluto, il diario si scrive adesso
@@ -2083,7 +2181,7 @@ function offerChrome() {
 
 (async function init() {
   window.__jarvisReady = true;
-  stFinishLogin().then((m) => { if (m) { showJarvis(m); logError(`smartthings: ${m}`); refreshHomeKeys(true); sys('sys-home', homeReady()); } }).catch(() => {});
+  stFinishLogin().then((m) => { if (m) { showJarvis(m); logError(`smartthings: ${m}`); refreshHomeKeys(true); sys('sys-home', homeReady()); openSettings('tv'); $('s-st-msg').textContent = m; } }).catch(() => {});
   document.body.classList.add('is-off');
   tickClock();
   setInterval(tickClock, 1000);

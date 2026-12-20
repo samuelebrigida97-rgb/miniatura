@@ -448,3 +448,60 @@ code { font-size: 13px; color: var(--gold); word-break: break-all; }
 /* chiavi e token: nascosti come una password, ma senza che Chrome ci infili le password salvate */
 input.secret { -webkit-text-security: disc; text-security: disc; }
 input.secret:focus { -webkit-text-security: none; text-security: none; }
+
+/* ---------- impostazioni per argomento ---------- */
+#settings { width: min(640px, calc(100vw - 24px)); }
+.settings { padding: 0 16px 18px; gap: 12px; }
+.s-head {
+  position: sticky; top: 0; z-index: 3; margin: 0 -16px; padding: 14px 16px 10px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  background: #031019;
+}
+.s-tabs {
+  position: sticky; top: 50px; z-index: 3; margin: 0 -16px; padding: 4px 16px 10px;
+  display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none;
+  background: #031019; border-bottom: 1px solid var(--cyan-faint);
+}
+.s-tabs::-webkit-scrollbar { display: none; }
+.s-tabs button {
+  position: relative; flex: none; padding: 8px 14px; border-radius: 999px;
+  border: 1px solid var(--cyan-faint); background: transparent; color: var(--cyan-dim);
+  font: 600 14px Rajdhani, sans-serif; letter-spacing: 0.04em; cursor: pointer;
+}
+.s-tabs button.on { background: var(--cyan); color: #031019; border-color: var(--cyan); }
+.s-tabs button.needs::after {
+  content: ''; position: absolute; top: 4px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--gold);
+}
+.s-tab { display: flex; flex-direction: column; gap: 10px; }
+.s-tab[hidden] { display: none; }
+.tab-intro { font-size: 15px; }
+
+.card { border: 1px solid var(--cyan-faint); border-radius: 10px; background: rgba(0, 40, 60, 0.18); }
+.card[open] { border-color: var(--cyan-dim); }
+.card > summary {
+  list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+}
+.card > summary::-webkit-details-marker { display: none; }
+.card > summary::after { content: '›'; color: var(--cyan-dim); font-size: 22px; line-height: 1; transition: transform 0.2s; }
+.card[open] > summary::after { transform: rotate(90deg); }
+.card .ic { font-size: 22px; width: 28px; text-align: center; flex: none; }
+.card .ct { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.card .ct b { font: 700 16px Rajdhani, sans-serif; color: var(--text); letter-spacing: 0.03em; }
+.card .ct small { font-size: 13px; color: var(--cyan-dim); }
+.card-body { padding: 4px 14px 14px; display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--cyan-faint); padding-top: 12px; }
+
+.badge { flex: none; font: 600 12px Rajdhani, sans-serif; letter-spacing: 0.04em; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+.badge.ok { background: rgba(60, 220, 140, 0.15); color: #5ee6a0; border: 1px solid rgba(60, 220, 140, 0.4); }
+.badge.todo, .badge.warn { background: rgba(255, 176, 0, 0.12); color: var(--gold); border: 1px solid rgba(255, 176, 0, 0.45); }
+.badge.opt, .badge.info { background: transparent; color: var(--cyan-dim); border: 1px solid var(--cyan-faint); }
+
+.overview { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.tile {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px; cursor: pointer; text-align: left;
+  border: 1px solid var(--cyan-faint); border-radius: 10px; background: rgba(0, 40, 60, 0.18); color: var(--text);
+  font: 600 15px Rajdhani, sans-serif;
+}
+.tile .ic { font-size: 22px; }
+.tile.todo, .tile.warn { border-color: rgba(255, 176, 0, 0.45); }
+.tile.ok { border-color: rgba(60, 220, 140, 0.35); }
+.casa-top { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; border: 1px dashed var(--cyan-faint); border-radius: 10px; }

@@ -40,7 +40,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.29';
+const JARVIS_VERSION = '4.30';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -1751,7 +1751,7 @@ $('s-tv-cert').addEventListener('click', () => {
 $('s-tv-pair').addEventListener('click', async () => {
   saveSettings(readSettingsForm());
   const msg = $('s-tv-msg');
-  msg.textContent = 'Chiamo la TV… se sullo schermo compare una richiesta per Jarvis, premi «Consenti» col telecomando.';
+  msg.textContent = 'Chiamo la TV… Se Chrome chiede di accedere ai dispositivi della rete locale premi «Consenti»; poi sulla TV compare la richiesta per Jarvis: «Consenti» col telecomando.';
   try {
     msg.textContent = await tvPair();
     refreshHomeKeys(true);

@@ -37,7 +37,7 @@ function tvOpen(firstTime = false) {
     const fail = (msg) => { clearTimeout(timer); try { ws.close(); } catch { /* ignore */ } reject(new Error(msg)); };
     const timer = setTimeout(() => fail(opened
       ? 'la TV non ha confermato: guarda se sullo schermo della TV c\'è «Consenti» e premilo col telecomando'
-      : 'la TV non risponde: forse è spenta del tutto'), firstTime || !s.tvToken ? 40000 : 6000);
+      : 'la TV non risponde. Se Chrome ha chiesto di accedere ai dispositivi della rete locale, premi «Consenti» (icona accanto all\'indirizzo in alto) e riprova; altrimenti forse la TV è spenta del tutto'), firstTime || !s.tvToken ? 40000 : 6000);
     ws.onopen = () => { opened = true; };
     ws.onmessage = (ev) => {
       let m; try { m = JSON.parse(ev.data); } catch { return; }

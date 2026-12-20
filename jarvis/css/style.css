@@ -444,3 +444,7 @@ code { font-size: 13px; color: var(--gold); word-break: break-all; }
 .home-keys button:active { background: rgba(0, 180, 255, 0.35); }
 .home-keys button.on { color: var(--gold, #ffc95c); border-color: var(--gold, #ffc95c); }
 .home-keys button.busy { opacity: 0.5; }
+
+/* chiavi e token: nascosti come una password, ma senza che Chrome ci infili le password salvate */
+input.secret { -webkit-text-security: disc; text-security: disc; }
+input.secret:focus { -webkit-text-security: none; text-security: none; }

@@ -126,7 +126,7 @@
         <legend>Cervello veloce (Groq, gratis)</legend>
         <p id="s-groq-status" class="help"></p>
         <label>Chiave API Groq
-          <input id="s-groq" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="gsk_…">
+          <input id="s-groq" type="text" class="secret" data-lpignore="true" data-1p-ignore autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="gsk_…">
         </label>
         <div class="row"><button type="button" id="s-groq-test" class="small">Prova Groq</button></div>
         <div id="s-groq-msg" class="help"></div>
@@ -144,7 +144,7 @@
       <fieldset>
         <legend>Cervello (Google Gemini, gratis)</legend>
         <label>Chiave API Gemini
-          <input id="s-key" type="password" autocomplete="off" placeholder="AIza…">
+          <input id="s-key" type="text" class="secret" data-lpignore="true" data-1p-ignore autocomplete="off" placeholder="AIza…">
         </label>
         <p class="help">Creala gratis su <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> e incollala qui.</p>
         <label>Modello (lascia vuoto per la scelta automatica)
@@ -262,7 +262,7 @@
         <legend>Telegram: Jarvis ti scrive sul telefono</legend>
         <p id="s-tg-status" class="help"></p>
         <label>Token del bot
-          <input id="s-tg-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="123456789:AA…">
+          <input id="s-tg-token" type="text" class="secret" data-lpignore="true" data-1p-ignore autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="123456789:AA…">
         </label>
         <div class="row"><button type="button" id="s-tg-find" class="small">Trova la mia chat</button></div>
         <div id="s-tg-msg" class="help"></div>
@@ -298,10 +298,10 @@
         <div id="s-bot-msg" class="help"></div>
         <p class="help">Con l'<b>Hub SwitchBot</b> invece si comanda da internet: inserisci qui sotto token e segreto dell'app.</p>
         <label>SwitchBot: token
-          <input id="s-sb-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="dall'app SwitchBot">
+          <input id="s-sb-token" type="text" class="secret" data-lpignore="true" data-1p-ignore autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="dall'app SwitchBot">
         </label>
         <label>SwitchBot: segreto (secret key)
-          <input id="s-sb-secret" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="dall'app SwitchBot">
+          <input id="s-sb-secret" type="text" class="secret" data-lpignore="true" data-1p-ignore autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="dall'app SwitchBot">
         </label>
         <details class="help">
           <summary>Come trovo token e segreto di SwitchBot</summary>
@@ -316,7 +316,7 @@
           <input id="s-ha-url" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://casa.duckdns.org:8123 oppure https://xxxx.ui.nabu.casa">
         </label>
         <label>Token di accesso a lungo termine
-          <input id="s-ha-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="eyJ…">
+          <input id="s-ha-token" type="text" class="secret" data-lpignore="true" data-1p-ignore autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="eyJ…">
         </label>
         <label>Comandi rapidi (uno per riga: nome = indirizzo https)
           <textarea id="s-casa-comandi" rows="3" spellcheck="false" placeholder="luce camera = https://…&#10;scena cinema = https://…"></textarea>
@@ -423,7 +423,7 @@
       setTimeout(function () { if (!window.__jarvisReady) show('il programma non si è avviato (file non caricati: prova a ricaricare la pagina)'); }, 6000);
     })();
   </script>
-  <script type="importmap" id="versioni">{"imports":{"./js/bargein.js":"./js/bargein.js?v=4.21","./js/brain.js":"./js/brain.js?v=4.21","./js/domotica.js":"./js/domotica.js?v=4.21","./js/extra.js":"./js/extra.js?v=4.21","./js/google.js":"./js/google.js?v=4.21","./js/groq.js":"./js/groq.js?v=4.21","./js/main.js":"./js/main.js?v=4.21","./js/neural.js":"./js/neural.js?v=4.21","./js/platform.js":"./js/platform.js?v=4.21","./js/ponte-google.gs.js":"./js/ponte-google.gs.js?v=4.21","./js/recall.js":"./js/recall.js?v=4.21","./js/seed.js":"./js/seed.js?v=4.21","./js/spotify.js":"./js/spotify.js?v=4.21","./js/store.js":"./js/store.js?v=4.21","./js/telegram.js":"./js/telegram.js?v=4.21","./js/tools.js":"./js/tools.js?v=4.21","./js/visore.js":"./js/visore.js?v=4.21","./js/vocenaturale.js":"./js/vocenaturale.js?v=4.21","./js/voice.js":"./js/voice.js?v=4.21"}}</script>
-  <script type="module" src="js/main.js?v=4.21"></script>
+  <script type="importmap" id="versioni">{"imports":{"./js/bargein.js":"./js/bargein.js?v=4.22","./js/brain.js":"./js/brain.js?v=4.22","./js/domotica.js":"./js/domotica.js?v=4.22","./js/extra.js":"./js/extra.js?v=4.22","./js/google.js":"./js/google.js?v=4.22","./js/groq.js":"./js/groq.js?v=4.22","./js/main.js":"./js/main.js?v=4.22","./js/neural.js":"./js/neural.js?v=4.22","./js/platform.js":"./js/platform.js?v=4.22","./js/ponte-google.gs.js":"./js/ponte-google.gs.js?v=4.22","./js/recall.js":"./js/recall.js?v=4.22","./js/seed.js":"./js/seed.js?v=4.22","./js/spotify.js":"./js/spotify.js?v=4.22","./js/store.js":"./js/store.js?v=4.22","./js/telegram.js":"./js/telegram.js?v=4.22","./js/tools.js":"./js/tools.js?v=4.22","./js/visore.js":"./js/visore.js?v=4.22","./js/vocenaturale.js":"./js/vocenaturale.js?v=4.22","./js/voice.js":"./js/voice.js?v=4.22"}}</script>
+  <script type="module" src="js/main.js?v=4.22"></script>
 </body>
 </html>

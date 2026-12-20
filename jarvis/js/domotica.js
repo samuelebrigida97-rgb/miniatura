@@ -14,7 +14,124 @@ const NOMI = { light: 'luce', switch: 'presa/interruttore', fan: 'ventilatore', 
 
 export function homeReady() {
   const s = getSettings();
-  return !!((s.haUrl && s.haToken) || quick().length || sb() || s.botBle || st());
+  return !!((s.haUrl && s.haToken) || quick().length || sb() || s.botBle || st() || s.tvIp);
+}
+
+// ---------- TV Samsung via Wi-Fi (gratis, senza account) ----------
+// Jarvis parla con la TV come l'app telecomando del telefono: wss://IP:8002, lo stesso canale.
+// La prima volta la TV chiede «Consenti»; poi dà un codice che Jarvis tiene per le volte dopo.
+// Limiti: la TV usa un certificato suo (va accettato una volta aprendo https://IP:8002 nel browser),
+// non dice se è accesa e, spenta del tutto, non si può accendere dal Wi-Fi.
+const TV_NAME = btoa('Jarvis');
+let tvSock = null;
+export function tvCertUrl() { const ip = getSettings().tvIp; return ip ? `https://${ip}:8002/api/v2/` : ''; }
+function tvOpen(firstTime = false) {
+  const s = getSettings();
+  if (!s.tvIp) return Promise.reject(new Error('manca l\'indirizzo della TV (⚙ → Casa → TV Samsung)'));
+  if (tvSock && tvSock.readyState === 1) return Promise.resolve(tvSock);
+  return new Promise((resolve, reject) => {
+    let ws;
+    const url = `wss://${s.tvIp}:8002/api/v2/channels/samsung.remote.control?name=${TV_NAME}${s.tvToken ? `&token=${s.tvToken}` : ''}`;
+    try { ws = new WebSocket(url); } catch (e) { reject(e); return; }
+    let opened = false;
+    const fail = (msg) => { clearTimeout(timer); try { ws.close(); } catch { /* ignore */ } reject(new Error(msg)); };
+    const timer = setTimeout(() => fail(opened
+      ? 'la TV non ha confermato: guarda se sullo schermo della TV c\'è «Consenti» e premilo col telecomando'
+      : 'la TV non risponde: forse è spenta del tutto'), firstTime || !s.tvToken ? 40000 : 6000);
+    ws.onopen = () => { opened = true; };
+    ws.onmessage = (ev) => {
+      let m; try { m = JSON.parse(ev.data); } catch { return; }
+      if (m.event === 'ms.channel.connect') {
+        clearTimeout(timer);
+        if (m.data?.token) saveSettings({ tvToken: String(m.data.token) });
+        tvSock = ws;
+        resolve(ws);
+      } else if (m.event === 'ms.channel.unauthorized') fail('sulla TV è stato scelto «Rifiuta»: nella TV vai in Impostazioni → Generale → Gestione dispositivi esterni → Gestione connessione dispositivi, togli Jarvis dai rifiutati e riprova');
+      else if (m.event === 'ms.channel.timeOut') fail('nessuno ha premuto «Consenti» sulla TV in tempo: riprova');
+    };
+    ws.onerror = () => {
+      if (opened) return;
+      fail(`non riesco a parlare con la TV (${s.tvIp}). Se è accesa, apri una volta ${tvCertUrl()} in questo browser e accetta l'avviso (Avanzate → Procedi), poi riprova`);
+    };
+    ws.onclose = () => { if (tvSock === ws) tvSock = null; };
+  });
+}
+
+async function tvKeys(keys, gap = 300) {
+  const ws = await tvOpen();
+  for (let i = 0; i < keys.length; i++) {
+    if (i) await sleep(gap);
+    ws.send(JSON.stringify({ method: 'ms.remote.control', params: { Cmd: 'Click', DataOfCmd: keys[i], Option: 'false', TypeOfRemote: 'SendRemoteKey' } }));
+  }
+}
+
+export async function tvPair() {
+  saveSettings({ tvToken: '' });
+  tvSock = null;
+  await tvOpen(true);
+  saveSettings({ tvOn: true });
+  return 'TV collegata ✓';
+}
+
+function tvDevice() {
+  const s = getSettings();
+  if (!s.tvIp) return [];
+  return [{ id: 'tv-lan', nome: s.tvNome || 'TV', tipo: 'media_player', stato: s.tvOn ? 'on' : 'off', src: 'tvlan', a: {} }];
+}
+
+const TV_APPS = { netflix: '3201907018807', youtube: '111299001912', 'prime video': '3201910019365', prime: '3201910019365', amazon: '3201910019365', disney: '3201901017640', spotify: '3201606009684', 'apple tv': '3201807016597', dazn: '3201806016390', raiplay: '3201908019041' };
+
+async function tvlCommand(azione, valore) {
+  const a = norm(azione);
+  const v = valore == null || valore === '' || Number.isNaN(Number(valore)) ? null : Number(valore);
+  const s = getSettings();
+  const app = Object.keys(TV_APPS).find((k) => a.includes(k));
+  const hdmi = a.match(/hdmi\s*(\d)/);
+  if (/spegn|\boff\b/.test(a)) {
+    if (!s.tvOn) { try { await tvOpen(); } catch { return { nota: 'la TV risulta già spenta' }; } }
+    await tvKeys(['KEY_POWER']);
+    tvSock = null;
+    saveSettings({ tvOn: false });
+    return {};
+  }
+  if (/accend|\bon\b/.test(a) && !app && !hdmi) {
+    if (s.tvOn) { try { await tvOpen(); return { nota: 'mi risulta già accesa (se non lo è, chiedimi di premere il tasto di accensione)' }; } catch { /* era spenta davvero */ } }
+    try { await tvKeys(['KEY_POWER']); } catch { throw new Error('la TV è spenta del tutto e dal Wi-Fi non si può accendere: accendila col telecomando; da lì in poi la comando io'); }
+    saveSettings({ tvOn: true });
+    return {};
+  }
+  if (/power|accensione/.test(a)) { await tvKeys(['KEY_POWER']); saveSettings({ tvOn: !s.tvOn }); return {}; }
+  let keys = [];
+  if (app) {
+    const ws = await tvOpen();
+    ws.send(JSON.stringify({ method: 'ms.channel.emit', params: { event: 'ed.apps.launch', to: 'host', data: { appId: TV_APPS[app], action_type: app === 'youtube' || app === 'netflix' ? 'DEEP_LINK' : 'NATIVE_LAUNCH' } } }));
+    saveSettings({ tvOn: true });
+    return {};
+  }
+  if (hdmi) keys = [`KEY_HDMI${hdmi[1]}`];
+  else if (/sorgent|ingress/.test(a)) keys = ['KEY_SOURCE'];
+  else if (/digitale|terrestre|\btv\b$/.test(a)) keys = ['KEY_TV'];
+  else if (/\bmut|silenzi|zitt/.test(a)) keys = ['KEY_MUTE'];
+  else if (/volum|alza|abbass/.test(a) && !/canal/.test(a)) {
+    const down = /abbass|diminu|\bgiu\b|meno/.test(a);
+    const n = v != null && v > 0 && v <= 30 ? Math.round(v) : 3;
+    keys = Array(n).fill(down ? 'KEY_VOLDOWN' : 'KEY_VOLUP');
+  } else if (/canal/.test(a)) {
+    if (v != null) keys = [...String(Math.round(v))].map((d) => `KEY_${d}`).concat('KEY_ENTER');
+    else keys = [/giu|precedent|indietro|meno/.test(a) ? 'KEY_CHDOWN' : 'KEY_CHUP'];
+  } else if (/pausa/.test(a)) keys = ['KEY_PAUSE'];
+  else if (/play|riprend/.test(a)) keys = ['KEY_PLAY'];
+  else if (/home|menu principale/.test(a)) keys = ['KEY_HOME'];
+  else if (/indietro|esci/.test(a)) keys = ['KEY_RETURN'];
+  else if (/\bok\b|conferma|invio/.test(a)) keys = ['KEY_ENTER'];
+  else if (/su$|sopra/.test(a)) keys = ['KEY_UP'];
+  else if (/giu$|sotto/.test(a)) keys = ['KEY_DOWN'];
+  else if (/sinistra/.test(a)) keys = ['KEY_LEFT'];
+  else if (/destra/.test(a)) keys = ['KEY_RIGHT'];
+  else keys = ['KEY_POWER'];
+  await tvKeys(keys, keys[0].startsWith('KEY_VOL') ? 180 : 350);
+  saveSettings({ tvOn: true });
+  return {};
 }
 
 // ---------- Samsung SmartThings (la TV e il resto) ----------
@@ -492,7 +609,7 @@ async function haFetch(path, body) {
 
 let cache = { at: 0, list: [] };
 async function devices(force = false) {
-  if (!ha() && !sb() && !st()) return botDevice();
+  if (!ha() && !sb() && !st()) return [...tvDevice(), ...botDevice()];
   if (!force && Date.now() - cache.at < 20000) return cache.list;
   const only = [ha(), sb(), st()].filter(Boolean).length === 1;
   const [haList, sbList, stList] = await Promise.all([
@@ -500,7 +617,7 @@ async function devices(force = false) {
     sb() ? sbDevices().catch((e) => { if (only) throw e; return []; }) : [],
     st() ? stDevices(force).catch((e) => { if (only && !getSettings().botBle) throw e; return []; }) : [],
   ]);
-  const list = [...haList, ...sbList, ...stList, ...botDevice()];
+  const list = [...haList, ...sbList, ...stList, ...tvDevice(), ...botDevice()];
   cache = { at: Date.now(), list };
   return list;
 }
@@ -543,6 +660,7 @@ function describe(d) {
   }
   if (d.src === 'sb') return sbDescribe(d);
   if (d.src === 'st') return stDescribe(d);
+  if (d.src === 'tvlan') return `${d.nome} (TV Samsung via Wi-Fi): secondo il mio conto ${d.stato === 'on' ? 'accesa' : 'spenta'}. Comandi (azione): accendi, spegni, «alza volume»/«abbassa volume» (valore = quanti scatti, di solito 3), muto, «canale» con valore = numero, canale su/giù, «apri netflix|youtube|prime video|disney+|spotify|dazn|raiplay|apple tv», «hdmi 1/2/3», sorgente, home, indietro, ok, su/giù/sinistra/destra, pausa, play, «premi accensione» (se il conto è sbagliato). Il volume esatto non si può leggere né impostare: solo a scatti.`;
   if (d.tipo === 'sensor') return `${d.nome}: ${d.stato}${d.a.unit_of_measurement ? ` ${d.a.unit_of_measurement}` : ''}`;
   if (d.tipo === 'binary_sensor') {
     const c = d.a.device_class;
@@ -629,7 +747,7 @@ export function createHomeHandlers() {
     casa_stato: async ({ cosa } = {}) => {
       if (!homeReady()) return { errore: 'La casa non è ancora collegata: si collega da ⚙ → Casa (SwitchBot, Home Assistant o comandi rapidi).' };
       const out = {};
-      if (ha() || sb() || st() || getSettings().botBle) {
+      if (ha() || sb() || st() || getSettings().botBle || getSettings().tvIp) {
         let list = await devices(true);
         if (cosa) {
           const n = norm(cosa);
@@ -665,7 +783,7 @@ export function createHomeHandlers() {
       const bestQ = q.map((x) => [Math.max(score(x.nome, testo), score(x.nome, cosa)), x]).sort((a, b) => b[0] - a[0])[0];
       // 2) Home Assistant
       let targets = [];
-      if (ha() || sb() || st() || getSettings().botBle) {
+      if (ha() || sb() || st() || getSettings().botBle || getSettings().tvIp) {
         const list = (await devices()).filter((d) => DOMAINS.includes(d.tipo));
         const all = /\btutt[ei]\b/.test(norm(cosa));
         if (all) {
@@ -705,6 +823,7 @@ export function createHomeHandlers() {
         if (d.src === 'ble') extra = await botCommand(azione, valore);
         else if (d.src === 'sb') await sbCommand(d, azione, valore, colore);
         else if (d.src === 'st') extra = { ...extra, ...(await stCommand(d, azione, valore)) };
+        else if (d.src === 'tvlan') extra = { ...extra, ...(await tvlCommand(azione, valore)) };
         else {
           const [domain, service, data] = serviceFor(d, azione, valore, colore);
           await haFetch(`services/${domain}/${service}`, data);
@@ -734,6 +853,10 @@ export async function homeTest() {
     cache.at = 0;
     const blocked = list.filter((d) => d.noCloud && !d.ir);
     out.push(`SwitchBot: ${list.length ? list.map((d) => d.nome).join(', ') : 'nessun dispositivo'}${blocked.length ? ` (senza Hub non comandabili da internet: ${blocked.map((d) => d.nome).join(', ')})` : ''}`);
+  }
+  if (getSettings().tvIp) {
+    await tvOpen();
+    out.push('TV via Wi-Fi: risponde ✓');
   }
   if (st()) {
     const list = await stDevices(true);
@@ -767,6 +890,7 @@ function homePromptBase() {
 export async function homeKeys() {
   const keys = quick().map((q) => ({ nome: q.nome, cosa: q.nome, azione: 'attiva' }));
   for (const d of botDevice()) keys.unshift({ nome: d.nome, cosa: d.nome, azione: 'commuta', ble: true, on: d.stato === 'on' });
+  for (const d of tvDevice()) keys.push({ nome: 'TV', cosa: d.nome, azione: d.stato === 'on' ? 'spegni' : 'accendi', on: d.stato === 'on', tv: true });
   if (ha() || sb() || st()) {
     try {
       const list = (await devices()).filter((x) => (!x.noCloud || x.ir) && x.src !== 'ble');

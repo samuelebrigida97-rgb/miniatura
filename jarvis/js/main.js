@@ -9,7 +9,7 @@ import { seedMemories } from './seed.js';
 import { BargeIn, bargeMode } from './bargein.js';
 import { google } from './google.js';
 import { NATURAL_VOICES } from './vocenaturale.js';
-import { homeTest, homeReady, homeKeys, createHomeHandlers, botPair, bleSupported, stSetup, stFinishLogin, stAuthorizeUrl } from './domotica.js';
+import { homeTest, homeReady, homeKeys, createHomeHandlers, botPair, bleSupported, stSetup, stFinishLogin, stAuthorizeUrl, tvPair, tvCertUrl } from './domotica.js';
 import { telegramFindChat, telegramReady, telegramPoll, telegramSend, telegramTyping, telegramAlert } from './telegram.js';
 import { groqSelfTest } from './groq.js';
 import { ponteScript, PONTE_VERSIONE } from './ponte-google.gs.js';
@@ -40,7 +40,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.28';
+const JARVIS_VERSION = '4.29';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -1480,6 +1480,9 @@ function openSettings(focus) {
   $('s-bot-fasi').value = String(s.botFasi || 1);
   $('s-st-state').textContent = s.stRefresh ? 'collegata ✓' : s.stClientId ? 'manca il consenso su Samsung: tocca «Collega SmartThings»' : 'non collegata';
   $('s-st-pat').value = '';
+  $('s-tv-ip').value = s.tvIp || '';
+  $('s-tv-nome').value = s.tvNome || 'TV';
+  if (!$('s-tv-msg').textContent) $('s-tv-msg').textContent = s.tvToken ? 'TV collegata ✓' : '';
   const stHelp = document.querySelector('#card-tv details.help'); if (stHelp) stHelp.open = !s.stRefresh;
   if (!bleSupported()) $('s-bot-msg').textContent = 'Questo browser non ha il Bluetooth per le pagine web: aprimi con Chrome sul dispositivo vicino al Bot.';
   else if (s.botBle) $('s-bot-msg').textContent = 'Bot collegato ✓';
@@ -1519,7 +1522,7 @@ function cardStatus() {
     google: google.ready() ? ok() : todo(),
     spotify: spotify.isConnected() ? ok() : opt(),
     bot: s.botBle ? ok() : opt(),
-    tv: s.stRefresh ? ok() : s.stClientId ? ['warn', 'Manca «Consenti»'] : todo(),
+    tv: s.tvToken || s.stRefresh ? ok() : s.tvIp ? ['warn', 'Da confermare'] : todo(),
     sbhub: s.switchbotToken && s.switchbotSecret ? ok() : opt('Solo con Hub'),
     ha: s.haUrl && s.haToken ? ok() : opt(),
     quick: qn ? ok(`${qn} comandi`) : opt(),
@@ -1619,6 +1622,8 @@ function readSettingsForm() {
     botNome: $('s-bot-nome').value.trim() || 'Luce',
     botModo: $('s-bot-modo').value,
     botFasi: Number($('s-bot-fasi').value) || 1,
+    tvIp: $('s-tv-ip').value.trim().replace(/^https?:\/\//, '').replace(/[:/].*$/, ''),
+    tvNome: $('s-tv-nome').value.trim() || 'TV',
     switchbotToken: $('s-sb-token').value.replace(/[\s"']/g, ''),
     switchbotSecret: $('s-sb-secret').value.replace(/[\s"']/g, ''),
     haUrl: $('s-ha-url').value.trim().replace(/\/+$/, ''),
@@ -1734,6 +1739,25 @@ $('s-tg-find').addEventListener('click', async () => {
     $('s-tg-msg').textContent = `Non va ancora: ${e.message}`;
   }
   btn.textContent = 'Trova la mia chat'; btn.disabled = false;
+});
+
+$('s-tv-cert').addEventListener('click', () => {
+  saveSettings(readSettingsForm());
+  const u = tvCertUrl();
+  if (!u) { $('s-tv-msg').textContent = 'Scrivi prima l\'indirizzo della TV.'; return; }
+  window.open(u, '_blank', 'noopener');
+  $('s-tv-msg').textContent = 'Nella pagina che si è aperta: Avanzate → Procedi. Poi torna qui e tocca «Collega la TV».';
+});
+$('s-tv-pair').addEventListener('click', async () => {
+  saveSettings(readSettingsForm());
+  const msg = $('s-tv-msg');
+  msg.textContent = 'Chiamo la TV… se sullo schermo compare una richiesta per Jarvis, premi «Consenti» col telecomando.';
+  try {
+    msg.textContent = await tvPair();
+    refreshHomeKeys(true);
+    sys('sys-home', homeReady());
+    refreshSettingsBadges();
+  } catch (e) { msg.textContent = `Non ancora: ${e.message}`; logError(`tv: ${e.message}`); }
 });
 
 $('s-st-link').addEventListener('click', async () => {

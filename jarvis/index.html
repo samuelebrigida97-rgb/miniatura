@@ -15,7 +15,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Rajdhani:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=4.28">
+<link rel="stylesheet" href="css/style.css?v=4.29">
 </head>
 <body>
   <canvas id="core"></canvas>
@@ -341,24 +341,41 @@
           </div>
         </details>
         <details class="card" id="card-tv" data-card="tv">
-          <summary><span class="ic" aria-hidden="true">📺</span><span class="ct"><b>TV Samsung</b><small>Con SmartThings: accendi, volume, canali, app</small></span><span class="badge" data-badge="tv"></span></summary>
+          <summary><span class="ic" aria-hidden="true">📺</span><span class="ct"><b>TV Samsung</b><small>Via Wi-Fi: spegni, volume, canali, app, HDMI</small></span><span class="badge" data-badge="tv"></span></summary>
           <div class="card-body">
-        <p class="help">Stato: <span id="s-st-state">non collegata</span></p>
-        <details class="help">
-          <summary>Come si collega (una volta sola, 2 minuti)</summary>
-          <ol>
-            <li>Apri <a href="https://account.smartthings.com/tokens" target="_blank" rel="noopener">account.smartthings.com/tokens</a> e accedi con il tuo account Samsung.</li>
-            <li>Tocca «Genera nuovo token», chiamalo Jarvis e <b>spunta tutte le caselle</b> delle autorizzazioni. Poi «Genera token».</li>
-            <li>Copia il codice che compare e incollalo qui sotto, poi tocca «Collega SmartThings».</li>
-            <li>Si apre la pagina di Samsung: scegli la tua casa e tocca «Consenti». Torni qui da solo.</li>
-          </ol>
-          <p>Il codice serve una volta sola e non viene salvato: Jarvis lo usa per crearsi un accesso suo, che si rinnova da solo. Per accendere la TV a distanza, nella TV attiva Impostazioni → Generale → Gestione dispositivi esterni → «Accendi con dispositivo mobile».</p>
-        </details>
-        <label>Codice temporaneo SmartThings
-          <input id="s-st-pat" type="text" class="secret" data-lpignore="true" data-1p-ignore autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="incolla qui il token di SmartThings">
+        <p class="help"><b>Via Wi-Fi, gratis</b>: Jarvis comanda la TV come l'app telecomando del telefono (spegnere, volume, canali, app, HDMI). La TV deve essere accesa o in attesa; da spenta del tutto si accende col telecomando.</p>
+        <label>Indirizzo della TV sulla rete di casa
+          <input id="s-tv-ip" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="decimal" placeholder="es. 192.168.1.109">
         </label>
-        <div class="row"><button type="button" id="s-st-link" class="small">Collega SmartThings</button></div>
-        <div id="s-st-msg" class="help"></div>
+        <label>Come la chiami
+          <input id="s-tv-nome" autocomplete="off" placeholder="TV">
+        </label>
+        <ol class="help">
+          <li>Con la TV accesa tocca <b>Apri la TV</b>: si apre una pagina con un avviso di sicurezza (la TV usa un certificato suo). Tocca <b>Avanzate</b> → <b>Procedi</b>. Vedrai del testo: va bene così, chiudi quella pagina.</li>
+          <li>Tocca <b>Collega la TV</b>: sulla TV compare una richiesta per Jarvis. Premi <b>Consenti</b> col telecomando.</li>
+        </ol>
+        <div class="row"><button type="button" id="s-tv-cert" class="small ghost">1 · Apri la TV</button> <button type="button" id="s-tv-pair" class="small">2 · Collega la TV</button></div>
+        <div id="s-tv-msg" class="help"></div>
+        <p class="help">Sul Mac: se la TV non risponde, in Impostazioni di Sistema → Privacy e sicurezza → <b>Rete locale</b> attiva Google Chrome.</p>
+        <details class="help">
+          <summary>Oppure con SmartThings (serve il piano Samsung da 4,99 € al mese)</summary>
+          <p class="help">Stato: <span id="s-st-state">non collegata</span></p>
+          <details class="help">
+            <summary>Come si collega (una volta sola, 2 minuti)</summary>
+            <ol>
+              <li>Apri <a href="https://account.smartthings.com/tokens" target="_blank" rel="noopener">account.smartthings.com/tokens</a> e accedi con il tuo account Samsung.</li>
+              <li>Tocca «Genera nuovo token», chiamalo Jarvis e <b>spunta tutte le caselle</b> delle autorizzazioni. Poi «Genera token».</li>
+              <li>Copia il codice che compare e incollalo qui sotto, poi tocca «Collega SmartThings».</li>
+              <li>Si apre la pagina di Samsung: scegli la tua casa e tocca «Consenti». Torni qui da solo.</li>
+            </ol>
+            <p>Il codice serve una volta sola e non viene salvato: Jarvis lo usa per crearsi un accesso suo, che si rinnova da solo. Per accendere la TV a distanza, nella TV attiva Impostazioni → Generale → Gestione dispositivi esterni → «Accendi con dispositivo mobile».</p>
+          </details>
+          <label>Codice temporaneo SmartThings
+            <input id="s-st-pat" type="text" class="secret" data-lpignore="true" data-1p-ignore autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="incolla qui il token di SmartThings">
+          </label>
+          <div class="row"><button type="button" id="s-st-link" class="small">Collega SmartThings</button></div>
+          <div id="s-st-msg" class="help"></div>
+          </details>
           </div>
         </details>
         <details class="card" id="card-sbhub" data-card="sbhub">
@@ -525,7 +542,7 @@
       setTimeout(function () { if (!window.__jarvisReady) show('il programma non si è avviato (file non caricati: prova a ricaricare la pagina)'); }, 6000);
     })();
   </script>
-  <script type="importmap" id="versioni">{"imports":{"./js/bargein.js":"./js/bargein.js?v=4.28","./js/brain.js":"./js/brain.js?v=4.28","./js/domotica.js":"./js/domotica.js?v=4.28","./js/extra.js":"./js/extra.js?v=4.28","./js/google.js":"./js/google.js?v=4.28","./js/groq.js":"./js/groq.js?v=4.28","./js/main.js":"./js/main.js?v=4.28","./js/neural.js":"./js/neural.js?v=4.28","./js/platform.js":"./js/platform.js?v=4.28","./js/ponte-google.gs.js":"./js/ponte-google.gs.js?v=4.28","./js/recall.js":"./js/recall.js?v=4.28","./js/seed.js":"./js/seed.js?v=4.28","./js/spotify.js":"./js/spotify.js?v=4.28","./js/store.js":"./js/store.js?v=4.28","./js/telegram.js":"./js/telegram.js?v=4.28","./js/tools.js":"./js/tools.js?v=4.28","./js/visore.js":"./js/visore.js?v=4.28","./js/vocenaturale.js":"./js/vocenaturale.js?v=4.28","./js/voice.js":"./js/voice.js?v=4.28"}}</script>
-  <script type="module" src="js/main.js?v=4.28"></script>
+  <script type="importmap" id="versioni">{"imports":{"./js/bargein.js":"./js/bargein.js?v=4.29","./js/brain.js":"./js/brain.js?v=4.29","./js/domotica.js":"./js/domotica.js?v=4.29","./js/extra.js":"./js/extra.js?v=4.29","./js/google.js":"./js/google.js?v=4.29","./js/groq.js":"./js/groq.js?v=4.29","./js/main.js":"./js/main.js?v=4.29","./js/neural.js":"./js/neural.js?v=4.29","./js/platform.js":"./js/platform.js?v=4.29","./js/ponte-google.gs.js":"./js/ponte-google.gs.js?v=4.29","./js/recall.js":"./js/recall.js?v=4.29","./js/seed.js":"./js/seed.js?v=4.29","./js/spotify.js":"./js/spotify.js?v=4.29","./js/store.js":"./js/store.js?v=4.29","./js/telegram.js":"./js/telegram.js?v=4.29","./js/tools.js":"./js/tools.js?v=4.29","./js/visore.js":"./js/visore.js?v=4.29","./js/vocenaturale.js":"./js/vocenaturale.js?v=4.29","./js/voice.js":"./js/voice.js?v=4.29"}}</script>
+  <script type="module" src="js/main.js?v=4.29"></script>
 </body>
 </html>

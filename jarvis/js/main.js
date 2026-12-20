@@ -40,7 +40,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.22';
+const JARVIS_VERSION = '4.23';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -1552,7 +1552,7 @@ const pairBot = (all) => async () => {
   } catch (e) {
     $('s-bot-msg').textContent = /cancel|chosen|User cancelled/i.test(e.message)
       ? 'Nessun dispositivo scelto. Chiudi l\'app SwitchBot sul telefono (il Bot accetta un collegamento alla volta), avvicinati e riprova. Se la lista resta vuota tocca «Mostra tutto»: il Bot può comparire come WoHand, come «dispositivo sconosciuto» o con un codice.'
-      : `Non va ancora: ${e.message}`;
+      : `Non ancora: ${e.message}`;
   }
 };
 $('s-bot-pair').addEventListener('click', pairBot(false));

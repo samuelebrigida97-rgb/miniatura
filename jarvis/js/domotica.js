@@ -45,9 +45,22 @@ export async function botPair({ all = false } = {}) { // da chiamare dentro un t
     // Chrome vecchio che non conosce questi filtri: solo nome e servizio
     bot = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'WoHand' }, { services: [BOT_SVC] }], optionalServices: [BOT_SVC] });
   }
+  // controllo che sia davvero un Bot SwitchBot: deve avere il suo «servizio» Bluetooth
+  const picked = bot;
+  try {
+    const gatt = picked.gatt.connected ? picked.gatt : await picked.gatt.connect();
+    await (await gatt.getPrimaryService(BOT_SVC)).getCharacteristic(BOT_TX);
+  } catch (e) {
+    bot = null;
+    try { picked.gatt.disconnect(); } catch { /* ignore */ }
+    const notBot = /NotFound|No Services|not found|No Characteristics/i.test(`${e.name} ${e.message}`);
+    throw new Error(notBot
+      ? 'questo non è il Bot. Riprova con «Mostra tutto» e scegli un altro numero (prima quelli in cima alla lista).'
+      : `non riesco a collegarmi a quel dispositivo (${e.message}). Se è il Bot, avvicinati e chiudi l'app SwitchBot sul telefono; se no, prova un altro numero.`);
+  }
   saveSettings({ botBle: true });
   await botSend('press', true);
-  return bot.name || 'Bot';
+  return picked.name || 'Bot';
 }
 
 async function botFind() {

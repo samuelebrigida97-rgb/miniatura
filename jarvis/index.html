@@ -284,6 +284,21 @@
       <fieldset>
         <legend>Casa: domotica</legend>
         <p id="s-casa-status" class="help"></p>
+        <label>SwitchBot: token
+          <input id="s-sb-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="dall'app SwitchBot">
+        </label>
+        <label>SwitchBot: segreto (secret key)
+          <input id="s-sb-secret" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="dall'app SwitchBot">
+        </label>
+        <details class="help">
+          <summary>Come trovo token e segreto di SwitchBot</summary>
+          <ol>
+            <li>Apri l'app <b>SwitchBot</b> → <b>Profilo</b> → <b>Preferenze</b> (o Impostazioni).</li>
+            <li>Tocca <b>10 volte</b> la riga <b>Versione app</b>: compare <b>Opzioni sviluppatore</b>.</li>
+            <li>Lì trovi <b>Token</b> e <b>Secret key</b>: copiali qui sopra. Poi tocca <b>Prova la casa</b>.</li>
+          </ol>
+          <p>Serve il <b>ponte Google</b> collegato (⚙ → Google). Per comandare il pulsante Bot da internet serve anche l'<b>Hub SwitchBot</b> (Hub Mini o Hub 2); con l'Hub puoi aggiungere nell'app SwitchBot anche il telecomando della TV, e Jarvis comanda pure quella.</p>
+        </details>
         <label>Indirizzo di Home Assistant (https)
           <input id="s-ha-url" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://casa.duckdns.org:8123 oppure https://xxxx.ui.nabu.casa">
         </label>
@@ -395,7 +410,7 @@
       setTimeout(function () { if (!window.__jarvisReady) show('il programma non si è avviato (file non caricati: prova a ricaricare la pagina)'); }, 6000);
     })();
   </script>
-  <script type="importmap" id="versioni">{"imports":{"./js/bargein.js":"./js/bargein.js?v=4.18","./js/brain.js":"./js/brain.js?v=4.18","./js/domotica.js":"./js/domotica.js?v=4.18","./js/extra.js":"./js/extra.js?v=4.18","./js/google.js":"./js/google.js?v=4.18","./js/groq.js":"./js/groq.js?v=4.18","./js/main.js":"./js/main.js?v=4.18","./js/neural.js":"./js/neural.js?v=4.18","./js/platform.js":"./js/platform.js?v=4.18","./js/ponte-google.gs.js":"./js/ponte-google.gs.js?v=4.18","./js/recall.js":"./js/recall.js?v=4.18","./js/seed.js":"./js/seed.js?v=4.18","./js/spotify.js":"./js/spotify.js?v=4.18","./js/store.js":"./js/store.js?v=4.18","./js/telegram.js":"./js/telegram.js?v=4.18","./js/tools.js":"./js/tools.js?v=4.18","./js/visore.js":"./js/visore.js?v=4.18","./js/vocenaturale.js":"./js/vocenaturale.js?v=4.18","./js/voice.js":"./js/voice.js?v=4.18"}}</script>
-  <script type="module" src="js/main.js?v=4.18"></script>
+  <script type="importmap" id="versioni">{"imports":{"./js/bargein.js":"./js/bargein.js?v=4.19","./js/brain.js":"./js/brain.js?v=4.19","./js/domotica.js":"./js/domotica.js?v=4.19","./js/extra.js":"./js/extra.js?v=4.19","./js/google.js":"./js/google.js?v=4.19","./js/groq.js":"./js/groq.js?v=4.19","./js/main.js":"./js/main.js?v=4.19","./js/neural.js":"./js/neural.js?v=4.19","./js/platform.js":"./js/platform.js?v=4.19","./js/ponte-google.gs.js":"./js/ponte-google.gs.js?v=4.19","./js/recall.js":"./js/recall.js?v=4.19","./js/seed.js":"./js/seed.js?v=4.19","./js/spotify.js":"./js/spotify.js?v=4.19","./js/store.js":"./js/store.js?v=4.19","./js/telegram.js":"./js/telegram.js?v=4.19","./js/tools.js":"./js/tools.js?v=4.19","./js/visore.js":"./js/visore.js?v=4.19","./js/vocenaturale.js":"./js/vocenaturale.js?v=4.19","./js/voice.js":"./js/voice.js?v=4.19"}}</script>
+  <script type="module" src="js/main.js?v=4.19"></script>
 </body>
 </html>

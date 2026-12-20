@@ -3,7 +3,10 @@
 //    scene, media. Serve l'indirizzo https di Home Assistant e un "token di accesso a lungo termine".
 // 2) Comandi rapidi: una riga "nome = indirizzo" per ogni cosa da attivare con un indirizzo web
 //    (webhook di Home Assistant, IFTTT, routine di Alexa via Voice Monkey, Shelly, Tasmota, ecc.).
+// 3) SwitchBot (pulsante Bot, prese, lampadine, tende, termometri, e con l'Hub i telecomandi a infrarossi come la TV):
+//    il servizio di SwitchBot non accetta richieste dalle pagine web, quindi passa dal ponte Google.
 import { getSettings } from './store.js';
+import { google } from './google.js';
 
 const OBJ = (properties, required) => ({ type: 'OBJECT', properties, ...(required ? { required } : {}) });
 const DOMAINS = ['light', 'switch', 'fan', 'cover', 'climate', 'media_player', 'scene', 'script', 'lock', 'vacuum', 'input_boolean', 'humidifier', 'water_heater'];
@@ -11,7 +14,112 @@ const NOMI = { light: 'luce', switch: 'presa/interruttore', fan: 'ventilatore', 
 
 export function homeReady() {
   const s = getSettings();
-  return !!((s.haUrl && s.haToken) || quick().length);
+  return !!((s.haUrl && s.haToken) || quick().length || sb());
+}
+
+// ---------- SwitchBot ----------
+function sb() {
+  const s = getSettings();
+  return s.switchbotToken && s.switchbotSecret ? { token: s.switchbotToken, segreto: s.switchbotSecret } : null;
+}
+async function sbCall(percorso, corpo) {
+  const k = sb();
+  if (!k) throw new Error('SwitchBot non è collegato');
+  if (!google.ready()) throw new Error('per SwitchBot serve il ponte Google (⚙ → Google)');
+  try {
+    return await google.call('switchbot', { ...k, percorso, ...(corpo ? { corpo } : {}) }, 15000);
+  } catch (e) {
+    if (/azione sconosciuta/.test(e.message)) throw new Error('il ponte Google va aggiornato per SwitchBot: ⚙ → Google → Copia il ponte');
+    throw e;
+  }
+}
+const IR_TIPI = { TV: 'media_player', IPTV: 'media_player', 'Set Top Box': 'media_player', Streamer: 'media_player', Speaker: 'media_player', Projector: 'media_player', Light: 'light', 'Air Conditioner': 'climate', Fan: 'fan' };
+function sbTipo(t) {
+  if (t === 'Bot') return 'switch';
+  if (/Plug|Relay Switch/.test(t)) return 'switch';
+  if (/Bulb|Strip|Ceiling|Light/.test(t)) return 'light';
+  if (/Meter|Hub 2|Hub 3|Thermo/.test(t)) return 'sensor';
+  if (/Curtain|Roller|Blind/.test(t)) return 'cover';
+  if (/Humidifier/.test(t)) return 'humidifier';
+  if (/Robot Vacuum/.test(t)) return 'vacuum';
+  return '';
+}
+// l'elenco dei dispositivi SwitchBot cambia di rado: si chiede al massimo ogni 10 minuti
+let sbCache = { at: 0, list: [] };
+async function sbDevices(force = false) {
+  if (!force && Date.now() - sbCache.at < 600000) return sbCache.list.map((d) => ({ ...d }));
+  const list = await sbDevicesFetch();
+  sbCache = { at: Date.now(), list };
+  return list.map((d) => ({ ...d }));
+}
+async function sbDevicesFetch() {
+  const body = await sbCall('devices');
+  const out = [];
+  for (const d of body.deviceList || []) {
+    const tipo = sbTipo(d.deviceType);
+    if (!tipo) continue;
+    out.push({ id: d.deviceId, nome: d.deviceName || d.deviceType, tipo, stato: '', src: 'sb', sbType: d.deviceType,
+      a: tipo === 'sensor' ? { device_class: 'temperature' } : {},
+      noCloud: d.enableCloudService === false || !d.hubDeviceId || /^0+$/.test(d.hubDeviceId) });
+  }
+  for (const r of body.infraredRemoteList || []) {
+    out.push({ id: r.deviceId, nome: r.deviceName || r.remoteType, tipo: IR_TIPI[r.remoteType] || 'switch', stato: '', src: 'sb', sbType: `IR ${r.remoteType}`, ir: true, a: {} });
+  }
+  return out;
+}
+async function sbStatus(d) {
+  if (d.ir || d.noCloud) return d;
+  try {
+    const st = await sbCall(`devices/${d.id}/status`);
+    d.sb = st;
+    if (st.power && !(d.sbType === 'Bot' && st.deviceMode !== 'switchMode')) d.stato = st.power; // in modalità pulsante il Bot non sa se la luce è accesa
+    if (d.tipo === 'sensor') d.stato = st.temperature != null ? String(st.temperature) : d.stato;
+  } catch { /* lo stato è un di più */ }
+  return d;
+}
+function sbDescribe(d) {
+  const tipoNome = d.ir ? `${NOMI[d.tipo] || 'telecomando'} a infrarossi` : d.sbType === 'Bot' ? 'pulsante SwitchBot' : NOMI[d.tipo] || d.sbType;
+  if (d.noCloud && !d.ir) return `${d.nome} (${tipoNome}): non comandabile da internet, serve l'Hub SwitchBot`;
+  if (d.tipo === 'sensor' && d.sb) return `${d.nome}: ${d.sb.temperature} °C${d.sb.humidity != null ? `, umidità ${d.sb.humidity}%` : ''}`;
+  if (d.ir) return `${d.nome} (${tipoNome}): lo stato non si può leggere`;
+  return `${d.nome} (${tipoNome})${d.stato ? `: ${d.stato === 'on' ? 'acceso' : d.stato === 'off' ? 'spento' : d.stato}` : ''}`;
+}
+async function sbCommand(d, azione, valore, colore) {
+  if (d.noCloud && !d.ir) throw new Error(`${d.nome} si comanda solo da vicino col Bluetooth: per comandarlo da Jarvis serve l'Hub SwitchBot`);
+  const a = norm(azione);
+  const on = /accend|attiv|apri|avvia|on\b|play|riprend/.test(a);
+  const off = /spegn|disattiv|chiud|ferm|off\b|stop|pausa/.test(a);
+  const cmd = (command, parameter = 'default') => sbCall(`devices/${d.id}/commands`, { command, parameter, commandType: 'command' });
+  if (d.sbType === 'Bot') {
+    // il Bot in modalità «pulsante» preme e basta; in modalità «interruttore» sa accendere e spegnere
+    const st = d.sb || (await sbStatus(d)).sb || {};
+    if (st.deviceMode === 'switchMode' && (on || off)) return cmd(on ? 'turnOn' : 'turnOff');
+    return cmd('press');
+  }
+  if (d.ir && d.tipo === 'media_player') {
+    if (valore != null) return cmd(Number(valore) > 0 ? 'volumeAdd' : 'volumeSub');
+    if (/volume|alza/.test(a)) return cmd(/abbass|giu|meno/.test(a) ? 'volumeSub' : 'volumeAdd');
+    if (/canale/.test(a)) return cmd(/prec|giu|indietro/.test(a) ? 'channelSub' : 'channelAdd');
+    if (/muto|silenz/.test(a)) return cmd('setMute');
+    return cmd(off ? 'turnOff' : 'turnOn');
+  }
+  if (d.tipo === 'cover') {
+    if (valore != null && !Number.isNaN(Number(valore))) return cmd('setPosition', `0,ff,${100 - Math.max(0, Math.min(100, Number(valore)))}`);
+    return cmd(off ? 'turnOff' : 'turnOn');
+  }
+  if (d.tipo === 'light' && !d.ir) {
+    if (off) return cmd('turnOff');
+    const c = norm(colore);
+    if (valore != null && !Number.isNaN(Number(valore))) await cmd('setBrightness', String(Math.max(1, Math.min(100, Number(valore)))));
+    if (c === 'caldo') await cmd('setColorTemperature', '2700');
+    else if (c === 'freddo') await cmd('setColorTemperature', '6000');
+    else if (COLORI[c]) await cmd('setColor', COLORI[c].join(':'));
+    if (on || valore != null || colore) return cmd('turnOn');
+    return cmd('toggle');
+  }
+  if (d.tipo === 'sensor') throw new Error(`${d.nome} è un termometro: si legge, non si comanda`);
+  if (d.ir) return cmd(off ? 'turnOff' : 'turnOn'); // i telecomandi a infrarossi non sanno «commutare»
+  return cmd(off ? 'turnOff' : on ? 'turnOn' : 'toggle');
 }
 
 export function quick() {
@@ -49,8 +157,18 @@ async function haFetch(path, body) {
 
 let cache = { at: 0, list: [] };
 async function devices(force = false) {
-  if (!ha()) return [];
+  if (!ha() && !sb()) return [];
   if (!force && Date.now() - cache.at < 20000) return cache.list;
+  const [haList, sbList] = await Promise.all([
+    ha() ? haDevices() : [],
+    sb() ? sbDevices().catch((e) => { if (!ha()) throw e; return []; }) : [],
+  ]);
+  const list = [...haList, ...sbList];
+  cache = { at: Date.now(), list };
+  return list;
+}
+
+async function haDevices() {
   const states = await haFetch('states');
   const SENS = ['temperature', 'humidity', 'power', 'energy', 'pm25', 'carbon_dioxide'];
   const BIN = ['door', 'window', 'opening', 'garage_door', 'motion', 'occupancy', 'smoke', 'moisture', 'gas'];
@@ -61,7 +179,6 @@ async function devices(force = false) {
     if (dom === 'binary_sensor') return BIN.includes(s.attributes.device_class) && s.state !== 'unavailable';
     return false;
   }).map((s) => ({ id: s.entity_id, nome: s.attributes.friendly_name || s.entity_id, tipo: s.entity_id.split('.')[0], stato: s.state, a: s.attributes }));
-  cache = { at: Date.now(), list };
   return list;
 }
 
@@ -79,6 +196,7 @@ function score(name, query) {
 
 const ALLARMI = { smoke: 'fumo', moisture: 'acqua', gas: 'gas' };
 function describe(d) {
+  if (d.src === 'sb') return sbDescribe(d);
   if (d.tipo === 'sensor') return `${d.nome}: ${d.stato}${d.a.unit_of_measurement ? ` ${d.a.unit_of_measurement}` : ''}`;
   if (d.tipo === 'binary_sensor') {
     const c = d.a.device_class;
@@ -163,16 +281,16 @@ export const homeDeclarations = [
 export function createHomeHandlers() {
   return {
     casa_stato: async ({ cosa } = {}) => {
-      if (!homeReady()) return { errore: 'La casa non è ancora collegata: si collega da ⚙ → Casa (Home Assistant o comandi rapidi).' };
+      if (!homeReady()) return { errore: 'La casa non è ancora collegata: si collega da ⚙ → Casa (SwitchBot, Home Assistant o comandi rapidi).' };
       const out = {};
-      if (ha()) {
+      if (ha() || sb()) {
         let list = await devices(true);
         if (cosa) {
           const n = norm(cosa);
           const cls = (d) => d.a.device_class;
           const CAT = [
             [/temperatur|gradi|caldo|freddo|riscald/, (d) => cls(d) === 'temperature' || d.tipo === 'climate'],
-            [/umidit/, (d) => cls(d) === 'humidity'],
+            [/umidit/, (d) => cls(d) === 'humidity' || (d.src === 'sb' && d.tipo === 'sensor')],
             [/finestr|port[ae]|apert|chius/, (d) => d.tipo === 'binary_sensor' && ['door', 'window', 'opening', 'garage_door'].includes(cls(d))],
             [/consum|corrente|watt|energia|luce elettrica/, (d) => ['power', 'energy'].includes(cls(d))],
             [/movimento|qualcuno|presenz/, (d) => ['motion', 'occupancy'].includes(cls(d))],
@@ -184,6 +302,9 @@ export function createHomeHandlers() {
           if (room) { const sc = pool.map((d) => [score(d.nome, room), d]).filter(([s]) => s >= 40).sort((x, y) => y[0] - x[0]); if (sc.length) pool = sc.map(([, d]) => d); }
           if (pool.length) list = pool;
         }
+        // per SwitchBot lo stato si chiede a parte: solo per i dispositivi che interessano (al massimo 6)
+        const sbAsk = list.filter((d) => d.src === 'sb' && !d.ir && !d.noCloud).slice(0, 6);
+        await Promise.all(sbAsk.map(sbStatus));
         out.dispositivi = list.slice(0, 40).map(describe);
       }
       const q = quick();
@@ -198,7 +319,7 @@ export function createHomeHandlers() {
       const bestQ = q.map((x) => [Math.max(score(x.nome, testo), score(x.nome, cosa)), x]).sort((a, b) => b[0] - a[0])[0];
       // 2) Home Assistant
       let targets = [];
-      if (ha()) {
+      if (ha() || sb()) {
         const list = (await devices()).filter((d) => DOMAINS.includes(d.tipo));
         const all = /\btutt[ei]\b/.test(norm(cosa));
         if (all) {
@@ -227,16 +348,19 @@ export function createHomeHandlers() {
         return { fatto: bestQ[1].nome };
       }
       if (!targets.length) {
-        const nomi = ha() ? (await devices()).slice(0, 30).map((d) => d.nome) : [];
+        const nomi = ha() || sb() ? (await devices()).slice(0, 30).map((d) => d.nome) : [];
         return { errore: `non trovo "${cosa}" in casa`, dispositivi_disponibili: [...nomi, ...q.map((x) => x.nome)] };
       }
       const done = [];
       for (const d of targets) {
-        const [domain, service, data] = serviceFor(d, azione, valore, colore);
-        await haFetch(`services/${domain}/${service}`, data);
+        if (d.src === 'sb') await sbCommand(d, azione, valore, colore);
+        else {
+          const [domain, service, data] = serviceFor(d, azione, valore, colore);
+          await haFetch(`services/${domain}/${service}`, data);
+        }
         done.push(d.nome);
       }
-      cache.at = 0;
+      if (targets.some((d) => d.src !== 'sb')) cache.at = 0;
       return { fatto: done.join(', '), azione };
     },
   };
@@ -249,9 +373,15 @@ export async function homeTest() {
     const list = await devices(true);
     out.push(`Home Assistant «${cfg.location_name || 'Casa'}»: ${list.length} dispositivi (${[...new Set(list.map((d) => NOMI[d.tipo] || d.tipo))].slice(0, 6).join(', ')})`);
   }
+  if (sb()) {
+    const list = await sbDevices(true);
+    cache.at = 0;
+    const blocked = list.filter((d) => d.noCloud && !d.ir);
+    out.push(`SwitchBot: ${list.length ? list.map((d) => d.nome).join(', ') : 'nessun dispositivo'}${blocked.length ? ` (senza Hub non comandabili da internet: ${blocked.map((d) => d.nome).join(', ')})` : ''}`);
+  }
   const q = quick();
   if (q.length) out.push(`${q.length} comandi rapidi: ${q.map((x) => x.nome).join(', ')}`);
-  return out.join(' · ') || 'Niente da provare: inserisci Home Assistant o almeno un comando rapido.';
+  return out.join(' · ') || 'Niente da provare: inserisci SwitchBot, Home Assistant o almeno un comando rapido.';
 }
 
 function phonePrompt() {
@@ -268,17 +398,18 @@ export function homePrompt() {
 }
 
 function homePromptBase() {
-  if (!homeReady()) return 'La domotica non è ancora collegata: se il Signore chiede di accendere luci o simili, digli che si collega una volta da ⚙ → Casa (Home Assistant, Philips Hue tramite Home Assistant, o comandi rapidi).';
+  if (!homeReady()) return 'La domotica non è ancora collegata: se il Signore chiede di accendere luci o simili, digli che si collega una volta da ⚙ → Casa (SwitchBot, Home Assistant o comandi rapidi).';
   return 'La casa è collegata: con casa_comando accendi, spegni, regoli luci, clima, tapparelle, scene e TV; con casa_stato vedi cosa c\'è e com\'è. Fallo direttamente, senza chiedere conferma, poi conferma in mezza frase. Per serrature e porte chiedi sempre conferma prima.';
 }
 
 // Pulsanti per lo schermo: comandi rapidi, scene e (se poche) luci. Al tocco: scena/comando si attiva, luce si commuta.
 export async function homeKeys() {
   const keys = quick().map((q) => ({ nome: q.nome, cosa: q.nome, azione: 'attiva' }));
-  if (ha()) {
+  if (ha() || sb()) {
     try {
-      const list = await devices();
+      const list = (await devices()).filter((x) => !x.noCloud || x.ir);
       for (const d of list.filter((x) => x.tipo === 'scene' || x.tipo === 'script').slice(0, 6)) keys.push({ nome: d.nome.replace(/^scena\s+/i, ''), cosa: d.nome, azione: 'attiva' });
+      for (const d of list.filter((x) => x.src === 'sb' && ['switch', 'media_player'].includes(x.tipo)).slice(0, 4)) keys.push({ nome: d.nome, cosa: d.nome, azione: 'commuta' });
       const lights = list.filter((x) => x.tipo === 'light');
       if (lights.length && lights.length <= 6) for (const d of lights) keys.push({ nome: d.nome.replace(/^luce\s+/i, ''), cosa: d.nome, azione: 'commuta', on: d.stato === 'on' });
       else if (lights.length) keys.push({ nome: 'Spegni le luci', cosa: 'tutte le luci', azione: 'spegni' });

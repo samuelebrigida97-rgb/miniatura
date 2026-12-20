@@ -40,7 +40,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.18';
+const JARVIS_VERSION = '4.19';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -1379,6 +1379,8 @@ function openSettings() {
   $('s-tg-listen').checked = s.telegramListen !== false;
   $('s-tg-alerts').checked = s.telegramAlerts !== false;
   $('s-conv-idle').value = String(s.convIdleSec ?? 25);
+  $('s-sb-token').value = s.switchbotToken || '';
+  $('s-sb-secret').value = s.switchbotSecret || '';
   $('s-ha-url').value = s.haUrl || '';
   $('s-ha-token').value = s.haToken || '';
   $('s-casa-comandi').value = s.casaComandi || '';
@@ -1414,6 +1416,8 @@ function readSettingsForm() {
     telegramListen: $('s-tg-listen').checked,
     telegramAlerts: $('s-tg-alerts').checked,
     convIdleSec: Number($('s-conv-idle').value),
+    switchbotToken: $('s-sb-token').value.replace(/[\s"']/g, ''),
+    switchbotSecret: $('s-sb-secret').value.replace(/[\s"']/g, ''),
     haUrl: $('s-ha-url').value.trim().replace(/\/+$/, ''),
     haToken: $('s-ha-token').value.replace(/[\s"']/g, ''),
     casaComandi: $('s-casa-comandi').value,
@@ -1723,7 +1727,7 @@ function exportMemory() {
     memories: store.get('memories', []), diary: store.get('diary', []), lists: store.get('lists', {}),
     boards: store.get('boards', {}), reminders: store.get('reminders', []), summary: brain.summary,
     orders: store.get('orders', []), posts: store.get('posts', []), expenses: store.get('expenses', []),
-    settings: { geminiKey: s.geminiKey, groqKey: s.groqKey, spotifyClientId: s.spotifyClientId, place: s.place, wakeWords: s.wakeWords, googleUrl: s.googleUrl, googleSecret: s.googleSecret, haUrl: s.haUrl, haToken: s.haToken, casaComandi: s.casaComandi, telegramToken: s.telegramToken, telegramChatId: s.telegramChatId },
+    settings: { geminiKey: s.geminiKey, groqKey: s.groqKey, spotifyClientId: s.spotifyClientId, place: s.place, wakeWords: s.wakeWords, googleUrl: s.googleUrl, googleSecret: s.googleSecret, haUrl: s.haUrl, haToken: s.haToken, casaComandi: s.casaComandi, switchbotToken: s.switchbotToken, switchbotSecret: s.switchbotSecret, telegramToken: s.telegramToken, telegramChatId: s.telegramChatId },
   };
   const bytes = new TextEncoder().encode(JSON.stringify(data));
   let bin = '';
@@ -1762,6 +1766,7 @@ function importMemory(code) {
   saveSettings({
     geminiKey: cur.geminiKey || inc.geminiKey || '', groqKey: cur.groqKey || inc.groqKey || '',
     telegramToken: cur.telegramToken || inc.telegramToken || '', telegramChatId: cur.telegramChatId || inc.telegramChatId || '',
+    switchbotToken: cur.switchbotToken || inc.switchbotToken || '', switchbotSecret: cur.switchbotSecret || inc.switchbotSecret || '',
     haUrl: cur.haUrl || inc.haUrl || '', haToken: cur.haToken || inc.haToken || '', casaComandi: cur.casaComandi || inc.casaComandi || '', spotifyClientId: cur.spotifyClientId || inc.spotifyClientId || '',
     place: cur.place || inc.place || '', wakeWords: cur.wakeWords || inc.wakeWords || '',
     // il ponte Google va con il suo codice segreto: si prendono insieme o niente

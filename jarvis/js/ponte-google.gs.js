@@ -3,7 +3,7 @@
 // Jarvis lo mostra già pronto da copiare in ⚙ → Google, con il codice segreto dentro.
 // Qui sotto c'è il modello: SEGRETO_JARVIS viene sostituito da Jarvis prima della copia.
 
-export const PONTE_VERSIONE = 2;
+export const PONTE_VERSIONE = 3;
 
 export function ponteScript(segreto) {
   return `// Ponte Google di Jarvis, versione ${PONTE_VERSIONE}. Non modificare.
@@ -37,7 +37,25 @@ function riassunti(ts) {
   });
 }
 
+// SwitchBot (domotica): il servizio di SwitchBot non accetta richieste dalle pagine web, il ponte sì.
+// Firma ogni richiesta con il token e il segreto dell'app SwitchBot, che arrivano dal tablet e non restano qui.
+function switchbot(p) {
+  const percorso = String(p.percorso || 'devices');
+  if (!new RegExp('^devices(/[A-Za-z0-9_-]+/(commands|status))?$').test(percorso)) throw new Error('percorso non permesso');
+  const t = String(Date.now()); const nonce = Utilities.getUuid();
+  const sign = Utilities.base64Encode(Utilities.computeHmacSha256Signature(String(p.token) + t + nonce, String(p.segreto)));
+  const opt = { method: p.corpo ? 'post' : 'get', muteHttpExceptions: true,
+    headers: { Authorization: String(p.token), sign: sign, t: t, nonce: nonce } };
+  if (p.corpo) { opt.contentType = 'application/json; charset=utf8'; opt.payload = JSON.stringify(p.corpo); }
+  const r = UrlFetchApp.fetch('https://api.switch-bot.com/v1.1/' + percorso, opt);
+  let j = {}; try { j = JSON.parse(r.getContentText()); } catch (err) { throw new Error('SwitchBot risponde ' + r.getResponseCode()); }
+  if (r.getResponseCode() === 401) throw new Error('SwitchBot rifiuta token o segreto');
+  if (j.statusCode !== 100) throw new Error('SwitchBot: ' + (j.message || j.statusCode));
+  return j.body;
+}
+
 const AZIONI = {
+  switchbot: (p) => switchbot(p),
   prova: () => ({ email: Session.getActiveUser().getEmail(), fuso: Session.getScriptTimeZone(), versione: ${PONTE_VERSIONE} }),
 
   mail_cerca: (p) => riassunti(GmailApp.search(String(p.q || 'in:inbox'), 0, Math.min(25, p.n || 8))),

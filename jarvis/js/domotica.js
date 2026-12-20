@@ -26,9 +26,25 @@ const BOT_CMD = { press: [0x57, 0x01, 0x00], on: [0x57, 0x01, 0x01], off: [0x57,
 let bot = null; // BluetoothDevice
 export const bleSupported = () => !!(typeof navigator !== 'undefined' && navigator.bluetooth);
 
-export async function botPair() { // da chiamare dentro un tocco
+export async function botPair({ all = false } = {}) { // da chiamare dentro un tocco
   if (!bleSupported()) throw new Error('questo browser non ha il Bluetooth per le pagine web: serve Chrome su Android, Windows, Mac o ChromeOS (su iPhone e iPad non si può)');
-  bot = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'WoHand' }, { services: [BOT_SVC] }], optionalServices: [BOT_SVC] });
+  // Il Bot spesso non trasmette il nome: si riconosce dal codice del produttore (Woan Technology, 0x0969)
+  // e dai «dati di servizio» SwitchBot (0xFD3D sui modelli nuovi, 0x0D00 sui vecchi).
+  const filters = [
+    { manufacturerData: [{ companyIdentifier: 0x0969 }] },
+    { serviceData: [{ service: 0xfd3d }] },
+    { serviceData: [{ service: 0x0d00 }] },
+    { namePrefix: 'WoHand' },
+    { services: [BOT_SVC] },
+  ];
+  const opts = all ? { acceptAllDevices: true, optionalServices: [BOT_SVC] } : { filters, optionalServices: [BOT_SVC] };
+  try {
+    bot = await navigator.bluetooth.requestDevice(opts);
+  } catch (e) {
+    if (all || e.name !== 'TypeError') throw e;
+    // Chrome vecchio che non conosce questi filtri: solo nome e servizio
+    bot = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'WoHand' }, { services: [BOT_SVC] }], optionalServices: [BOT_SVC] });
+  }
   saveSettings({ botBle: true });
   await botSend('press', true);
   return bot.name || 'Bot';

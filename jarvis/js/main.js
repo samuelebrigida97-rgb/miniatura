@@ -40,7 +40,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.20';
+const JARVIS_VERSION = '4.21';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -1543,16 +1543,20 @@ $('s-tg-find').addEventListener('click', async () => {
   btn.textContent = 'Trova la mia chat'; btn.disabled = false;
 });
 
-$('s-bot-pair').addEventListener('click', async () => {
+const pairBot = (all) => async () => {
   saveSettings(readSettingsForm());
   try {
-    const name = await botPair(); // il tocco serve a Chrome per mostrare la scelta del dispositivo
+    const name = await botPair({ all }); // il tocco serve a Chrome per mostrare la scelta del dispositivo
     $('s-bot-msg').textContent = `Collegato ✓ (${name}): l'ho appena premuto. Ora dimmi «Jarvis, accendi la ${getSettings().botNome.toLowerCase()}».`;
     refreshHomeKeys(true);
   } catch (e) {
-    $('s-bot-msg').textContent = /cancel|chosen|User cancelled/i.test(e.message) ? 'Nessun dispositivo scelto. Avvicinati al Bot e riprova: nella lista si chiama WoHand.' : `Non va ancora: ${e.message}`;
+    $('s-bot-msg').textContent = /cancel|chosen|User cancelled/i.test(e.message)
+      ? 'Nessun dispositivo scelto. Chiudi l\'app SwitchBot sul telefono (il Bot accetta un collegamento alla volta), avvicinati e riprova. Se la lista resta vuota tocca «Mostra tutto»: il Bot può comparire come WoHand, come «dispositivo sconosciuto» o con un codice.'
+      : `Non va ancora: ${e.message}`;
   }
-});
+};
+$('s-bot-pair').addEventListener('click', pairBot(false));
+$('s-bot-all').addEventListener('click', pairBot(true));
 
 $('s-casa-test').addEventListener('click', async () => {
   saveSettings(readSettingsForm());

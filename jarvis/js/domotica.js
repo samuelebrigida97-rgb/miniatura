@@ -100,7 +100,7 @@ async function tvlCommand(azione, valore) {
     saveSettings({ tvOn: true });
     return {};
   }
-  if (/power|accensione/.test(a)) { await tvKeys(['KEY_POWER']); saveSettings({ tvOn: !s.tvOn }); return {}; }
+  if (/power|accensione/.test(a) && /prem|tasto|power/.test(a)) { await tvKeys(['KEY_POWER']); saveSettings({ tvOn: !s.tvOn }); return {}; }
   let keys = [];
   if (app) {
     const ws = await tvOpen();
@@ -114,7 +114,17 @@ async function tvlCommand(azione, valore) {
   else if (/\bmut|silenzi|zitt/.test(a)) keys = ['KEY_MUTE'];
   else if (/volum|alza|abbass/.test(a) && !/canal/.test(a)) {
     const down = /abbass|diminu|\bgiu\b|meno/.test(a);
-    const n = v != null && v > 0 && v <= 30 ? Math.round(v) : 3;
+    const up = /alza|aument|\bsu\b|piu/.test(a);
+    if (!up && !down) {
+      // «volume a 30»: la TV non dice a quanto è, quindi scendo a zero e risalgo al numero giusto (circa 10 secondi)
+      if (v == null) throw new Error('dimmi a quanto mettere il volume (da 0 a 100), oppure «alza»/«abbassa»');
+      const n = Math.max(0, Math.min(100, Math.round(v)));
+      await tvKeys(Array(100).fill('KEY_VOLDOWN'), 75);
+      if (n) await tvKeys(Array(n).fill('KEY_VOLUP'), 75);
+      saveSettings({ tvOn: true });
+      return { volume: n };
+    }
+    const n = v != null && v > 0 && v <= 50 ? Math.round(v) : 3;
     keys = Array(n).fill(down ? 'KEY_VOLDOWN' : 'KEY_VOLUP');
   } else if (/canal/.test(a)) {
     if (v != null) keys = [...String(Math.round(v))].map((d) => `KEY_${d}`).concat('KEY_ENTER');
@@ -128,8 +138,9 @@ async function tvlCommand(azione, valore) {
   else if (/giu$|sotto/.test(a)) keys = ['KEY_DOWN'];
   else if (/sinistra/.test(a)) keys = ['KEY_LEFT'];
   else if (/destra/.test(a)) keys = ['KEY_RIGHT'];
-  else keys = ['KEY_POWER'];
-  await tvKeys(keys, keys[0].startsWith('KEY_VOL') ? 180 : 350);
+  // Comando non capito: non premo niente (prima premevo «accensione» e la TV si spegneva).
+  if (!keys.length) throw new Error(`«${azione}» sulla TV non lo so fare. Posso: accendi, spegni, volume a un numero, alza/abbassa volume, muto, canale, apri un'app, hdmi, home, indietro, ok, pausa, play`);
+  await tvKeys(keys, keys[0].startsWith('KEY_VOL') ? 75 : 350);
   saveSettings({ tvOn: true });
   return {};
 }
@@ -660,7 +671,7 @@ function describe(d) {
   }
   if (d.src === 'sb') return sbDescribe(d);
   if (d.src === 'st') return stDescribe(d);
-  if (d.src === 'tvlan') return `${d.nome} (TV Samsung via Wi-Fi): secondo il mio conto ${d.stato === 'on' ? 'accesa' : 'spenta'}. Comandi (azione): accendi, spegni, «alza volume»/«abbassa volume» (valore = quanti scatti, di solito 3), muto, «canale» con valore = numero, canale su/giù, «apri netflix|youtube|prime video|disney+|spotify|dazn|raiplay|apple tv», «hdmi 1/2/3», sorgente, home, indietro, ok, su/giù/sinistra/destra, pausa, play, «premi accensione» (se il conto è sbagliato). Il volume esatto non si può leggere né impostare: solo a scatti.`;
+  if (d.src === 'tvlan') return `${d.nome} (TV Samsung via Wi-Fi): secondo il mio conto ${d.stato === 'on' ? 'accesa' : 'spenta'}. Comandi (azione): accendi, spegni, «volume» con valore = livello esatto 0-100 (es. «metti il volume a 30» → azione «volume», valore 30), «alza volume»/«abbassa volume» (valore = quanti scatti, di solito 3), muto, «canale» con valore = numero, canale su/giù, «apri netflix|youtube|prime video|disney+|spotify|dazn|raiplay|apple tv», «hdmi 1/2/3», sorgente, home, indietro, ok, su/giù/sinistra/destra, pausa, play, «premi accensione» (se il conto è sbagliato). Il volume attuale non si può leggere; impostarlo a un numero richiede circa 10 secondi. Se un comando non riesce, dillo: non dire mai di averlo fatto.`;
   if (d.tipo === 'sensor') return `${d.nome}: ${d.stato}${d.a.unit_of_measurement ? ` ${d.a.unit_of_measurement}` : ''}`;
   if (d.tipo === 'binary_sensor') {
     const c = d.a.device_class;

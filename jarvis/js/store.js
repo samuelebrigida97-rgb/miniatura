@@ -39,6 +39,8 @@ export const DEFAULT_SETTINGS = {
   botBle: false,            // Bot SwitchBot comandato via Bluetooth (senza Hub)
   botNome: 'Luce',
   botModo: 'pulsante',      // pulsante (preme) oppure interruttore (accende/spegne)
+  botFasi: 1,               // livelli di luce del tasto (click clack a 3 luci = 3)
+  botPos: 0,                // a che livello è secondo il conto di Jarvis (0 = spenta)
   switchbotToken: '',       // SwitchBot: token e segreto dall'app (Profilo → Preferenze → Opzioni sviluppatore)
   switchbotSecret: '',
   haUrl: '',                // domotica: indirizzo https di Home Assistant

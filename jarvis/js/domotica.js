@@ -60,6 +60,7 @@ export async function botPair({ all = false } = {}) { // da chiamare dentro un t
   }
   saveSettings({ botBle: true });
   await botSend('press', true);
+  saveSettings({ botPos: (botPos() + 1) % (botLevels() + 1) });
   return picked.name || 'Bot';
 }
 
@@ -73,29 +74,94 @@ async function botFind() {
   return bot;
 }
 
-async function botSend(kind, justPaired = false) {
+const BOT_GAP = 2200; // tra una pressione e l'altra: il braccio del Bot deve tornare indietro
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function botSend(kind, justPaired = false, times = 1) {
   const dev = await botFind();
   if (!dev) throw new Error('il Bot va ricollegato: tocca una volta il pulsante della luce sullo schermo');
-  let lastErr;
-  for (let i = 0; i < 3; i++) { // il Bluetooth a volte perde il primo tentativo
+  // il collegamento si riprova (il Bluetooth a volte perde il primo tentativo); la pressione no,
+  // perché un errore dopo l'invio può arrivare anche se il Bot ha già premuto: ripeterla sbaglierebbe il livello
+  let ch; let lastErr;
+  for (let i = 0; i < 3 && !ch; i++) {
     try {
       const gatt = dev.gatt.connected ? dev.gatt : await dev.gatt.connect();
-      const ch = await (await gatt.getPrimaryService(BOT_SVC)).getCharacteristic(BOT_TX);
-      await ch.writeValue(new Uint8Array(BOT_CMD[kind] || BOT_CMD.press));
-      return true;
+      ch = await (await gatt.getPrimaryService(BOT_SVC)).getCharacteristic(BOT_TX);
+    } catch (e) { lastErr = e; await sleep(400); }
+  }
+  if (!ch) {
+    if (!justPaired) bot = null;
+    throw new Error(`non raggiungo il Bot via Bluetooth (${lastErr?.message || 'errore'}): il dispositivo con Jarvis deve stare a pochi metri`);
+  }
+  const data = new Uint8Array(BOT_CMD[kind] || BOT_CMD.press);
+  for (let i = 0; i < times; i++) {
+    if (i) await sleep(BOT_GAP);
+    try {
+      if (!dev.gatt.connected) { // tra una pressione e l'altra il Bot può aver chiuso il collegamento
+        const gatt = await dev.gatt.connect();
+        ch = await (await gatt.getPrimaryService(BOT_SVC)).getCharacteristic(BOT_TX);
+      }
+      await ch.writeValue(data);
     } catch (e) {
-      lastErr = e;
-      await new Promise((r) => setTimeout(r, 400));
+      const err = new Error(`il Bot ha premuto ${i} volte su ${times}, poi si è perso il Bluetooth (${e.message})`);
+      err.pressed = i;
+      throw err;
     }
   }
-  if (!justPaired) bot = null;
-  throw new Error(`non raggiungo il Bot via Bluetooth (${lastErr?.message || 'errore'}): il dispositivo con Jarvis deve stare a pochi metri`);
+  return true;
+}
+
+// Tasto a più livelli (es. «click clack» con tre luci: 1ª, 2ª, 3ª pressione, poi spento).
+// Il Bot non sa a che livello è la luce: Jarvis tiene il conto da sé (botPos, 0 = spenta).
+function botLevels() { return Math.max(1, Math.min(6, Number(getSettings().botFasi) || 1)); }
+function botPos() { return Math.max(0, Math.min(botLevels(), Number(getSettings().botPos) || 0)); }
+
+function botTarget(azione, valore) {
+  const a = norm(azione || '');
+  const n = botLevels();
+  const pos = botPos();
+  const v = valore == null || valore === '' || Number.isNaN(Number(valore)) ? null : Number(valore);
+  if (/allinea|sincron|segna|corregg/.test(a)) return { sync: Math.max(0, Math.min(n, Math.round(v ?? 0))) };
+  if (/spegn|disattiv|\boff\b/.test(a)) return 0;
+  if (v != null) {
+    if (v <= 0) return 0;
+    if (v <= n && Number.isInteger(v)) return v;                // «livello 2»
+    return Math.max(1, Math.min(n, Math.round((v / 100) * n)));  // percentuale
+  }
+  if (/massim|tutta|piena|forte|alza|aument|piu|più/.test(a)) return /alza|aument|piu|più/.test(a) && !/massim/.test(a) ? Math.min(n, Math.max(1, pos + 1)) : n;
+  if (/minim|abbass|diminu|meno|soffus/.test(a)) return /minim|soffus/.test(a) ? 1 : Math.max(1, pos - 1);
+  if (/accend|attiv|\bon\b/.test(a)) return pos > 0 ? pos : 1;
+  return (pos + 1) % (n + 1); // «premi», «commuta»: una pressione, come col dito
+}
+
+async function botCommand(azione, valore) {
+  const s = getSettings();
+  if (s.botModo === 'interruttore') {
+    const a = norm(azione || '');
+    await botSend(/spegn|disattiv|\boff\b/.test(a) ? 'off' : /accend|attiv|\bon\b/.test(a) ? 'on' : 'press');
+    return {};
+  }
+  const n = botLevels();
+  const t = botTarget(azione, valore);
+  if (t && typeof t === 'object') { saveSettings({ botPos: t.sync }); return { nota: `segnato: ora ${t.sync ? `livello ${t.sync} di ${n}` : 'spenta'} (nessuna pressione)` }; }
+  const pos = botPos();
+  const presses = n === 1 ? (t === pos && /accend|spegn/.test(norm(azione || '')) ? 0 : 1) : (t - pos + n + 1) % (n + 1);
+  if (!presses) return { nota: t ? `era già al livello ${t}` : 'era già spenta' };
+  try {
+    await botSend('press', false, presses);
+  } catch (e) {
+    if (e.pressed) saveSettings({ botPos: (pos + e.pressed) % (n + 1) });
+    throw e;
+  }
+  const now = n === 1 ? (pos ? 0 : 1) : t;
+  saveSettings({ botPos: now });
+  return { pressioni: presses, livello: n === 1 ? (now ? 'accesa' : 'spenta') : now ? `${now} di ${n}` : 'spenta' };
 }
 
 function botDevice() {
   const s = getSettings();
   if (!s.botBle) return [];
-  return [{ id: 'ble-bot', nome: s.botNome || 'Luce', tipo: 'switch', stato: '', src: 'ble', a: {} }];
+  return [{ id: 'ble-bot', nome: s.botNome || 'Luce', tipo: 'switch', stato: s.botModo === 'interruttore' ? '' : botPos() ? 'on' : 'off', src: 'ble', a: {} }];
 }
 
 // ---------- SwitchBot ----------
@@ -277,7 +343,14 @@ function score(name, query) {
 
 const ALLARMI = { smoke: 'fumo', moisture: 'acqua', gas: 'gas' };
 function describe(d) {
-  if (d.src === 'ble') return `${d.nome} (pulsante SwitchBot via Bluetooth): lo stato non si può leggere, ogni comando lo preme una volta`;
+  if (d.src === 'ble') {
+    const s = getSettings();
+    if (s.botModo === 'interruttore') return `${d.nome} (SwitchBot via Bluetooth, accende e spegne): lo stato non si può leggere`;
+    const n = botLevels(); const p = botPos();
+    return n > 1
+      ? `${d.nome}: tasto a ${n} livelli di luce, secondo il mio conto ora ${p ? `al livello ${p} di ${n}` : 'spenta'}. Per un livello preciso usa casa_comando con valore = numero del livello (1-${n}); «al massimo» = ${n}; spegni = 0. Se il Signore dice che in realtà è a un altro livello (o spenta), chiama casa_comando con azione "allinea" e valore = livello vero (0 = spenta): non preme, corregge il conto.`
+      : `${d.nome}: secondo il mio conto ora ${p ? 'accesa' : 'spenta'}. Se il Signore dice che in realtà è al contrario, casa_comando con azione "allinea" e valore 1 (accesa) o 0 (spenta).`;
+  }
   if (d.src === 'sb') return sbDescribe(d);
   if (d.tipo === 'sensor') return `${d.nome}: ${d.stato}${d.a.unit_of_measurement ? ` ${d.a.unit_of_measurement}` : ''}`;
   if (d.tipo === 'binary_sensor') {
@@ -354,7 +427,7 @@ export const homeDeclarations = [
     parameters: OBJ({
       cosa: { type: 'STRING', description: 'Dispositivo, stanza o scena' },
       azione: { type: 'STRING', description: 'accendi, spegni, apri, chiudi, attiva, imposta, pausa' },
-      valore: { type: 'NUMBER', description: 'Luminosità o posizione in %, temperatura in gradi, volume in %' },
+      valore: { type: 'NUMBER', description: 'Luminosità o posizione in %, temperatura in gradi, volume in %; per una luce a livelli il numero del livello' },
       colore: { type: 'STRING', description: 'rosso, verde, blu, giallo, arancione, viola, rosa, bianco, azzurro, caldo, freddo' },
     }, ['cosa', 'azione']),
   },
@@ -436,8 +509,9 @@ export function createHomeHandlers() {
         return { errore: `non trovo "${cosa}" in casa`, dispositivi_disponibili: [...nomi, ...q.map((x) => x.nome)] };
       }
       const done = [];
+      let extra = {};
       for (const d of targets) {
-        if (d.src === 'ble') await botSend(getSettings().botModo === 'interruttore' ? (/spegn|disattiv|off\b/.test(norm(azione)) ? 'off' : /accend|attiv|on\b/.test(norm(azione)) ? 'on' : 'press') : 'press');
+        if (d.src === 'ble') extra = await botCommand(azione, valore);
         else if (d.src === 'sb') await sbCommand(d, azione, valore, colore);
         else {
           const [domain, service, data] = serviceFor(d, azione, valore, colore);
@@ -446,7 +520,7 @@ export function createHomeHandlers() {
         done.push(d.nome);
       }
       if (targets.some((d) => d.src !== 'sb')) cache.at = 0;
-      return { fatto: done.join(', '), azione };
+      return { fatto: done.join(', '), azione, ...extra };
     },
   };
 }
@@ -459,8 +533,8 @@ export async function homeTest() {
     out.push(`Home Assistant «${cfg.location_name || 'Casa'}»: ${list.length} dispositivi (${[...new Set(list.map((d) => NOMI[d.tipo] || d.tipo))].slice(0, 6).join(', ')})`);
   }
   if (getSettings().botBle) {
-    await botSend('press');
-    out.push(`Bot Bluetooth: premuto ✓`);
+    const r = await botCommand('premi');
+    out.push(`Bot Bluetooth: premuto ✓${r.livello ? ` (ora ${r.livello})` : ''}`);
   }
   if (sb()) {
     const list = await sbDevices(true);
@@ -494,7 +568,7 @@ function homePromptBase() {
 // Pulsanti per lo schermo: comandi rapidi, scene e (se poche) luci. Al tocco: scena/comando si attiva, luce si commuta.
 export async function homeKeys() {
   const keys = quick().map((q) => ({ nome: q.nome, cosa: q.nome, azione: 'attiva' }));
-  for (const d of botDevice()) keys.unshift({ nome: d.nome, cosa: d.nome, azione: 'commuta', ble: true });
+  for (const d of botDevice()) keys.unshift({ nome: d.nome, cosa: d.nome, azione: 'commuta', ble: true, on: d.stato === 'on' });
   if (ha() || sb()) {
     try {
       const list = (await devices()).filter((x) => (!x.noCloud || x.ir) && x.src !== 'ble');

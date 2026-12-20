@@ -40,7 +40,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.23';
+const JARVIS_VERSION = '4.24';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -380,7 +380,97 @@ const barge = new BargeIn({
   onInfo: (t) => logError(`interruzione: ${t}`),
 });
 let bargeCheck;
-window.__jarvis = { barge, brain }; // per la diagnostica e le prove
+
+// Interruzione a parole (sul computer): mentre parla, un secondo orecchio trascrive quello che sente
+// e lo ferma solo se sente «Jarvis», «stop», «basta», «aspetta»… che non stanno nella frase che sta dicendo lui.
+// Così non serve parlare più forte della sua voce. Quello che il Signore dice dopo («Jarvis, spegni la luce»)
+// non va perso: diventa la richiesta successiva.
+// Su telefono e tablet il riconoscimento vocale abbassa l'audio mentre parla: lì resta l'interruzione a volume.
+const SRWord = window.SpeechRecognition || window.webkitSpeechRecognition;
+const STOPWORDS = /\b(stop|basta|fermati|ferma|zitto|zitta|silenzio|aspetta|un attimo)\b/i;
+const wordEar = { rec: null, grabbing: false, text: '', timer: null, hits: 0 };
+const normWords = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9' ]+/g, ' ');
+
+function wordEarStart() {
+  if (MOBILE || !SRWord || bargeMode() === 'off' || wordEar.rec || state.rest) return;
+  let rec;
+  try { rec = new SRWord(); } catch { return; }
+  rec.lang = 'it-IT';
+  rec.continuous = true;
+  rec.interimResults = true;
+  wordEar.rec = rec;
+  wordEar.grabbing = false;
+  wordEar.text = '';
+  rec.onresult = (ev) => {
+    let t = '';
+    for (let i = 0; i < ev.results.length; i++) t += `${ev.results[i][0].transcript} `;
+    const last = ev.results[ev.results.length - 1];
+    if (wordEar.grabbing) { // già interrotto: raccoglie il resto della frase
+      wordEar.text = t;
+      clearTimeout(wordEar.timer);
+      wordEar.timer = setTimeout(wordEarFinish, last && last.isFinal ? 150 : 1800);
+      return;
+    }
+    const said = normWords($('sub-jarvis').textContent);
+    const heardN = normWords(t);
+    const wake = findWake(t);
+    const stop = heardN.match(STOPWORDS);
+    const hitWord = wake ? normWords(t.slice(wake.index, wake.index + wake.length)).trim() : stop ? stop[1] : '';
+    if (!hitWord || said.includes(hitWord)) return; // è la sua voce che rientra dal microfono
+    wordEar.hits++;
+    wordEar.grabbing = true;
+    wordEar.text = t;
+    interrupt('parola');
+    clearTimeout(wordEar.timer);
+    wordEar.timer = setTimeout(wordEarFinish, last && last.isFinal ? 150 : 1800);
+  };
+  rec.onend = () => {
+    if (wordEar.rec !== rec) return;
+    if (wordEar.grabbing) { wordEarFinish(); return; }
+    try { rec.start(); } catch { wordEar.rec = null; } // Chrome chiude la sessione dopo un po' di silenzio
+  };
+  rec.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'audio-capture') { wordEar.rec = null; } };
+  try { rec.start(); } catch { wordEar.rec = null; }
+}
+
+function wordEarStop() {
+  if (wordEar.grabbing) return; // sta raccogliendo la frase del Signore: finisce da solo
+  const rec = wordEar.rec;
+  wordEar.rec = null;
+  if (rec) { try { rec.abort(); } catch { /* ignore */ } barge.stoppedAt = Date.now(); }
+}
+
+function wordEarFinish() {
+  clearTimeout(wordEar.timer);
+  const rec = wordEar.rec;
+  const text = wordEar.text || '';
+  wordEar.rec = null;
+  wordEar.grabbing = false;
+  wordEar.text = '';
+  if (rec) { try { rec.abort(); } catch { /* ignore */ } }
+  barge.stoppedAt = Date.now();
+  // quello che ha detto dopo «Jarvis» (o tutta la frase, se ha detto «aspetta…»), senza le parole di stop
+  // prima il punto subito dopo «Jarvis»; se non l'ha detto, dopo la parola di stop (prima c'è l'eco della sua voce)
+  const w = findWake(text);
+  const st = text.match(STOPWORDS);
+  const cut = w ? w.index + w.length : st ? st.index + st[0].length : text.length;
+  let rest = text.slice(cut).replace(/^[\s,.!?:;]+/, '').trim();
+  if (normWords(rest).replace(STOPWORDS, '').replace(/\b(jarvis|ok|ehi|dai|un attimo)\b/g, '').trim().split(/\s+/).filter(Boolean).length < 2) rest = '';
+  const go = () => {
+    if (state.busy) { setTimeout(go, 120); return; }
+    if (rest) { showUser(rest); handle(rest); } else listenAgain();
+  };
+  setTimeout(go, 250);
+}
+
+// l'orecchio a parole parte e si ferma insieme a quello a volume
+{
+  const start = barge.start.bind(barge);
+  const stop = barge.stop.bind(barge);
+  barge.start = () => { wordEarStart(); return start(); };
+  barge.stop = () => { wordEarStop(); return stop(); };
+}
+window.__jarvis = { barge, brain, wordEar }; // per la diagnostica e le prove
 
 function interrupt(how) {
   if (state.mode !== 'speaking' && state.mode !== 'thinking') return;
@@ -434,6 +524,7 @@ function armConvIdle() {
 
 function listenAgain() {
   if (state.mode === 'off') return;
+  if (wordEar.grabbing) return; // l'orecchio a parole sta raccogliendo la frase: riparte lui
   armConvIdle();
   if (state.rest) { setMode('sleep'); return; } // di notte non ascolta
   setMode(state.conversation ? 'listening' : 'sleep');
@@ -1385,6 +1476,7 @@ function openSettings() {
   $('s-conv-idle').value = String(s.convIdleSec ?? 25);
   $('s-bot-nome').value = s.botNome || 'Luce';
   $('s-bot-modo').value = s.botModo || 'pulsante';
+  $('s-bot-fasi').value = String(s.botFasi || 1);
   if (!bleSupported()) $('s-bot-msg').textContent = 'Questo browser non ha il Bluetooth per le pagine web: aprimi con Chrome sul dispositivo vicino al Bot.';
   else if (s.botBle) $('s-bot-msg').textContent = 'Bot collegato ✓';
   $('s-sb-token').value = s.switchbotToken || '';
@@ -1426,6 +1518,7 @@ function readSettingsForm() {
     convIdleSec: Number($('s-conv-idle').value),
     botNome: $('s-bot-nome').value.trim() || 'Luce',
     botModo: $('s-bot-modo').value,
+    botFasi: Number($('s-bot-fasi').value) || 1,
     switchbotToken: $('s-sb-token').value.replace(/[\s"']/g, ''),
     switchbotSecret: $('s-sb-secret').value.replace(/[\s"']/g, ''),
     haUrl: $('s-ha-url').value.trim().replace(/\/+$/, ''),
@@ -1541,6 +1634,12 @@ $('s-tg-find').addEventListener('click', async () => {
     $('s-tg-msg').textContent = `Non va ancora: ${e.message}`;
   }
   btn.textContent = 'Trova la mia chat'; btn.disabled = false;
+});
+
+$('s-bot-sync').addEventListener('click', () => {
+  saveSettings({ ...readSettingsForm(), botPos: 0 });
+  $('s-bot-msg').textContent = 'Segnato: la luce è spenta ✓';
+  refreshHomeKeys(true);
 });
 
 const pairBot = (all) => async () => {

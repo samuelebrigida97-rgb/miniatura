@@ -9,7 +9,7 @@ import { seedMemories } from './seed.js';
 import { BargeIn, bargeMode } from './bargein.js';
 import { google } from './google.js';
 import { NATURAL_VOICES } from './vocenaturale.js';
-import { homeTest, homeReady, homeKeys, createHomeHandlers } from './domotica.js';
+import { homeTest, homeReady, homeKeys, createHomeHandlers, botPair, bleSupported } from './domotica.js';
 import { telegramFindChat, telegramReady, telegramPoll, telegramSend, telegramTyping, telegramAlert } from './telegram.js';
 import { groqSelfTest } from './groq.js';
 import { ponteScript, PONTE_VERSIONE } from './ponte-google.gs.js';
@@ -40,7 +40,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.19';
+const JARVIS_VERSION = '4.20';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -1015,7 +1015,11 @@ async function refreshHomeKeys(force = false) {
       try {
         const r = await homeRun.casa_comando({ cosa: k.cosa, azione: k.azione });
         if (r.errore) showJarvis(`Casa: ${r.errore}`);
-      } catch (e) { showJarvis(`Casa: ${e.message}`); }
+      } catch (e) {
+        // il Bot Bluetooth dopo un riavvio va riscelto: questo tocco basta a Chrome per chiederlo
+        if (k.ble && /ricollegato/.test(e.message)) { try { await botPair(); } catch (e2) { showJarvis(`Casa: ${e2.message}`); } }
+        else showJarvis(`Casa: ${e.message}`);
+      }
       b.classList.remove('busy');
       setTimeout(() => refreshHomeKeys(true), 800);
     });
@@ -1379,6 +1383,10 @@ function openSettings() {
   $('s-tg-listen').checked = s.telegramListen !== false;
   $('s-tg-alerts').checked = s.telegramAlerts !== false;
   $('s-conv-idle').value = String(s.convIdleSec ?? 25);
+  $('s-bot-nome').value = s.botNome || 'Luce';
+  $('s-bot-modo').value = s.botModo || 'pulsante';
+  if (!bleSupported()) $('s-bot-msg').textContent = 'Questo browser non ha il Bluetooth per le pagine web: aprimi con Chrome sul dispositivo vicino al Bot.';
+  else if (s.botBle) $('s-bot-msg').textContent = 'Bot collegato ✓';
   $('s-sb-token').value = s.switchbotToken || '';
   $('s-sb-secret').value = s.switchbotSecret || '';
   $('s-ha-url').value = s.haUrl || '';
@@ -1416,6 +1424,8 @@ function readSettingsForm() {
     telegramListen: $('s-tg-listen').checked,
     telegramAlerts: $('s-tg-alerts').checked,
     convIdleSec: Number($('s-conv-idle').value),
+    botNome: $('s-bot-nome').value.trim() || 'Luce',
+    botModo: $('s-bot-modo').value,
     switchbotToken: $('s-sb-token').value.replace(/[\s"']/g, ''),
     switchbotSecret: $('s-sb-secret').value.replace(/[\s"']/g, ''),
     haUrl: $('s-ha-url').value.trim().replace(/\/+$/, ''),
@@ -1531,6 +1541,17 @@ $('s-tg-find').addEventListener('click', async () => {
     $('s-tg-msg').textContent = `Non va ancora: ${e.message}`;
   }
   btn.textContent = 'Trova la mia chat'; btn.disabled = false;
+});
+
+$('s-bot-pair').addEventListener('click', async () => {
+  saveSettings(readSettingsForm());
+  try {
+    const name = await botPair(); // il tocco serve a Chrome per mostrare la scelta del dispositivo
+    $('s-bot-msg').textContent = `Collegato ✓ (${name}): l'ho appena premuto. Ora dimmi «Jarvis, accendi la ${getSettings().botNome.toLowerCase()}».`;
+    refreshHomeKeys(true);
+  } catch (e) {
+    $('s-bot-msg').textContent = /cancel|chosen|User cancelled/i.test(e.message) ? 'Nessun dispositivo scelto. Avvicinati al Bot e riprova: nella lista si chiama WoHand.' : `Non va ancora: ${e.message}`;
+  }
 });
 
 $('s-casa-test').addEventListener('click', async () => {

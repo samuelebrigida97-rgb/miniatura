@@ -284,6 +284,19 @@
       <fieldset>
         <legend>Casa: domotica</legend>
         <p id="s-casa-status" class="help"></p>
+        <p class="help"><b>Bot SwitchBot senza Hub</b>: Jarvis lo comanda via Bluetooth, se il dispositivo con Jarvis è a pochi metri. Funziona con Chrome su Android, Windows, Mac e ChromeOS (non su iPhone e iPad).</p>
+        <label>Nome della cosa che preme il Bot
+          <input id="s-bot-nome" type="text" autocomplete="off" placeholder="Luce">
+        </label>
+        <label>Come lavora il Bot
+          <select id="s-bot-modo">
+            <option value="pulsante">preme e basta (modalità pulsante)</option>
+            <option value="interruttore">accende e spegne (modalità interruttore)</option>
+          </select>
+        </label>
+        <div class="row"><button type="button" id="s-bot-pair" class="small">Collega il Bot via Bluetooth</button></div>
+        <div id="s-bot-msg" class="help"></div>
+        <p class="help">Con l'<b>Hub SwitchBot</b> invece si comanda da internet: inserisci qui sotto token e segreto dell'app.</p>
         <label>SwitchBot: token
           <input id="s-sb-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="dall'app SwitchBot">
         </label>
@@ -410,7 +423,7 @@
       setTimeout(function () { if (!window.__jarvisReady) show('il programma non si è avviato (file non caricati: prova a ricaricare la pagina)'); }, 6000);
     })();
   </script>
-  <script type="importmap" id="versioni">{"imports":{"./js/bargein.js":"./js/bargein.js?v=4.19","./js/brain.js":"./js/brain.js?v=4.19","./js/domotica.js":"./js/domotica.js?v=4.19","./js/extra.js":"./js/extra.js?v=4.19","./js/google.js":"./js/google.js?v=4.19","./js/groq.js":"./js/groq.js?v=4.19","./js/main.js":"./js/main.js?v=4.19","./js/neural.js":"./js/neural.js?v=4.19","./js/platform.js":"./js/platform.js?v=4.19","./js/ponte-google.gs.js":"./js/ponte-google.gs.js?v=4.19","./js/recall.js":"./js/recall.js?v=4.19","./js/seed.js":"./js/seed.js?v=4.19","./js/spotify.js":"./js/spotify.js?v=4.19","./js/store.js":"./js/store.js?v=4.19","./js/telegram.js":"./js/telegram.js?v=4.19","./js/tools.js":"./js/tools.js?v=4.19","./js/visore.js":"./js/visore.js?v=4.19","./js/vocenaturale.js":"./js/vocenaturale.js?v=4.19","./js/voice.js":"./js/voice.js?v=4.19"}}</script>
-  <script type="module" src="js/main.js?v=4.19"></script>
+  <script type="importmap" id="versioni">{"imports":{"./js/bargein.js":"./js/bargein.js?v=4.20","./js/brain.js":"./js/brain.js?v=4.20","./js/domotica.js":"./js/domotica.js?v=4.20","./js/extra.js":"./js/extra.js?v=4.20","./js/google.js":"./js/google.js?v=4.20","./js/groq.js":"./js/groq.js?v=4.20","./js/main.js":"./js/main.js?v=4.20","./js/neural.js":"./js/neural.js?v=4.20","./js/platform.js":"./js/platform.js?v=4.20","./js/ponte-google.gs.js":"./js/ponte-google.gs.js?v=4.20","./js/recall.js":"./js/recall.js?v=4.20","./js/seed.js":"./js/seed.js?v=4.20","./js/spotify.js":"./js/spotify.js?v=4.20","./js/store.js":"./js/store.js?v=4.20","./js/telegram.js":"./js/telegram.js?v=4.20","./js/tools.js":"./js/tools.js?v=4.20","./js/visore.js":"./js/visore.js?v=4.20","./js/vocenaturale.js":"./js/vocenaturale.js?v=4.20","./js/voice.js":"./js/voice.js?v=4.20"}}</script>
+  <script type="module" src="js/main.js?v=4.20"></script>
 </body>
 </html>

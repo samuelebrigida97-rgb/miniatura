@@ -5,7 +5,7 @@
 //    (webhook di Home Assistant, IFTTT, routine di Alexa via Voice Monkey, Shelly, Tasmota, ecc.).
 // 3) SwitchBot (pulsante Bot, prese, lampadine, tende, termometri, e con l'Hub i telecomandi a infrarossi come la TV):
 //    il servizio di SwitchBot non accetta richieste dalle pagine web, quindi passa dal ponte Google.
-import { getSettings } from './store.js';
+import { getSettings, saveSettings } from './store.js';
 import { google } from './google.js';
 
 const OBJ = (properties, required) => ({ type: 'OBJECT', properties, ...(required ? { required } : {}) });
@@ -14,7 +14,59 @@ const NOMI = { light: 'luce', switch: 'presa/interruttore', fan: 'ventilatore', 
 
 export function homeReady() {
   const s = getSettings();
-  return !!((s.haUrl && s.haToken) || quick().length || sb());
+  return !!((s.haUrl && s.haToken) || quick().length || sb() || s.botBle);
+}
+
+// ---------- SwitchBot Bot via Bluetooth (senza Hub) ----------
+// Chrome (Android, Windows, Mac, ChromeOS) parla col Bot direttamente, se il dispositivo è a pochi metri.
+// La prima volta serve un tocco per sceglierlo; poi, dove Chrome lo permette, si ricollega da solo.
+const BOT_SVC = 'cba20d00-224d-11e6-9fb8-0002a5d5c51b';
+const BOT_TX = 'cba20002-224d-11e6-9fb8-0002a5d5c51b';
+const BOT_CMD = { press: [0x57, 0x01, 0x00], on: [0x57, 0x01, 0x01], off: [0x57, 0x01, 0x02] };
+let bot = null; // BluetoothDevice
+export const bleSupported = () => !!(typeof navigator !== 'undefined' && navigator.bluetooth);
+
+export async function botPair() { // da chiamare dentro un tocco
+  if (!bleSupported()) throw new Error('questo browser non ha il Bluetooth per le pagine web: serve Chrome su Android, Windows, Mac o ChromeOS (su iPhone e iPad non si può)');
+  bot = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'WoHand' }, { services: [BOT_SVC] }], optionalServices: [BOT_SVC] });
+  saveSettings({ botBle: true });
+  await botSend('press', true);
+  return bot.name || 'Bot';
+}
+
+async function botFind() {
+  if (bot) return bot;
+  if (!bleSupported() || !navigator.bluetooth.getDevices) return null;
+  try {
+    const list = await navigator.bluetooth.getDevices();
+    bot = list.find((d) => /WoHand/i.test(d.name || '')) || list[0] || null;
+  } catch { bot = null; }
+  return bot;
+}
+
+async function botSend(kind, justPaired = false) {
+  const dev = await botFind();
+  if (!dev) throw new Error('il Bot va ricollegato: tocca una volta il pulsante della luce sullo schermo');
+  let lastErr;
+  for (let i = 0; i < 3; i++) { // il Bluetooth a volte perde il primo tentativo
+    try {
+      const gatt = dev.gatt.connected ? dev.gatt : await dev.gatt.connect();
+      const ch = await (await gatt.getPrimaryService(BOT_SVC)).getCharacteristic(BOT_TX);
+      await ch.writeValue(new Uint8Array(BOT_CMD[kind] || BOT_CMD.press));
+      return true;
+    } catch (e) {
+      lastErr = e;
+      await new Promise((r) => setTimeout(r, 400));
+    }
+  }
+  if (!justPaired) bot = null;
+  throw new Error(`non raggiungo il Bot via Bluetooth (${lastErr?.message || 'errore'}): il dispositivo con Jarvis deve stare a pochi metri`);
+}
+
+function botDevice() {
+  const s = getSettings();
+  if (!s.botBle) return [];
+  return [{ id: 'ble-bot', nome: s.botNome || 'Luce', tipo: 'switch', stato: '', src: 'ble', a: {} }];
 }
 
 // ---------- SwitchBot ----------
@@ -157,13 +209,13 @@ async function haFetch(path, body) {
 
 let cache = { at: 0, list: [] };
 async function devices(force = false) {
-  if (!ha() && !sb()) return [];
+  if (!ha() && !sb()) return botDevice();
   if (!force && Date.now() - cache.at < 20000) return cache.list;
   const [haList, sbList] = await Promise.all([
     ha() ? haDevices() : [],
     sb() ? sbDevices().catch((e) => { if (!ha()) throw e; return []; }) : [],
   ]);
-  const list = [...haList, ...sbList];
+  const list = [...haList, ...sbList, ...botDevice()];
   cache = { at: Date.now(), list };
   return list;
 }
@@ -196,6 +248,7 @@ function score(name, query) {
 
 const ALLARMI = { smoke: 'fumo', moisture: 'acqua', gas: 'gas' };
 function describe(d) {
+  if (d.src === 'ble') return `${d.nome} (pulsante SwitchBot via Bluetooth): lo stato non si può leggere, ogni comando lo preme una volta`;
   if (d.src === 'sb') return sbDescribe(d);
   if (d.tipo === 'sensor') return `${d.nome}: ${d.stato}${d.a.unit_of_measurement ? ` ${d.a.unit_of_measurement}` : ''}`;
   if (d.tipo === 'binary_sensor') {
@@ -283,7 +336,7 @@ export function createHomeHandlers() {
     casa_stato: async ({ cosa } = {}) => {
       if (!homeReady()) return { errore: 'La casa non è ancora collegata: si collega da ⚙ → Casa (SwitchBot, Home Assistant o comandi rapidi).' };
       const out = {};
-      if (ha() || sb()) {
+      if (ha() || sb() || getSettings().botBle) {
         let list = await devices(true);
         if (cosa) {
           const n = norm(cosa);
@@ -319,7 +372,7 @@ export function createHomeHandlers() {
       const bestQ = q.map((x) => [Math.max(score(x.nome, testo), score(x.nome, cosa)), x]).sort((a, b) => b[0] - a[0])[0];
       // 2) Home Assistant
       let targets = [];
-      if (ha() || sb()) {
+      if (ha() || sb() || getSettings().botBle) {
         const list = (await devices()).filter((d) => DOMAINS.includes(d.tipo));
         const all = /\btutt[ei]\b/.test(norm(cosa));
         if (all) {
@@ -342,6 +395,8 @@ export function createHomeHandlers() {
           }
         }
       }
+      // «accendi la luce»: se l'unica luce è quella del Bot, è lei
+      if (!targets.length && getSettings().botBle && /luc|lampad|lampadar/.test(norm(cosa)) && !(await devices()).some((d) => d.tipo === 'light' && d.src !== 'ble')) targets = botDevice();
       if (!targets.length && bestQ && bestQ[0] >= 45) {
         const u = bestQ[1].url;
         await fetch(u, { method: /\[post\]/i.test(u) ? 'POST' : 'GET', mode: 'no-cors' }).catch(() => { throw new Error('il comando rapido non è partito: niente rete?'); });
@@ -353,7 +408,8 @@ export function createHomeHandlers() {
       }
       const done = [];
       for (const d of targets) {
-        if (d.src === 'sb') await sbCommand(d, azione, valore, colore);
+        if (d.src === 'ble') await botSend(getSettings().botModo === 'interruttore' ? (/spegn|disattiv|off\b/.test(norm(azione)) ? 'off' : /accend|attiv|on\b/.test(norm(azione)) ? 'on' : 'press') : 'press');
+        else if (d.src === 'sb') await sbCommand(d, azione, valore, colore);
         else {
           const [domain, service, data] = serviceFor(d, azione, valore, colore);
           await haFetch(`services/${domain}/${service}`, data);
@@ -372,6 +428,10 @@ export async function homeTest() {
     const cfg = await haFetch('config');
     const list = await devices(true);
     out.push(`Home Assistant «${cfg.location_name || 'Casa'}»: ${list.length} dispositivi (${[...new Set(list.map((d) => NOMI[d.tipo] || d.tipo))].slice(0, 6).join(', ')})`);
+  }
+  if (getSettings().botBle) {
+    await botSend('press');
+    out.push(`Bot Bluetooth: premuto ✓`);
   }
   if (sb()) {
     const list = await sbDevices(true);
@@ -398,16 +458,17 @@ export function homePrompt() {
 }
 
 function homePromptBase() {
-  if (!homeReady()) return 'La domotica non è ancora collegata: se il Signore chiede di accendere luci o simili, digli che si collega una volta da ⚙ → Casa (SwitchBot, Home Assistant o comandi rapidi).';
+  if (!homeReady()) return 'La domotica non è ancora collegata: se il Signore chiede di accendere luci o simili, digli che si collega una volta da ⚙ → Casa (SwitchBot via Bluetooth o con Hub, Home Assistant o comandi rapidi).';
   return 'La casa è collegata: con casa_comando accendi, spegni, regoli luci, clima, tapparelle, scene e TV; con casa_stato vedi cosa c\'è e com\'è. Fallo direttamente, senza chiedere conferma, poi conferma in mezza frase. Per serrature e porte chiedi sempre conferma prima.';
 }
 
 // Pulsanti per lo schermo: comandi rapidi, scene e (se poche) luci. Al tocco: scena/comando si attiva, luce si commuta.
 export async function homeKeys() {
   const keys = quick().map((q) => ({ nome: q.nome, cosa: q.nome, azione: 'attiva' }));
+  for (const d of botDevice()) keys.unshift({ nome: d.nome, cosa: d.nome, azione: 'commuta', ble: true });
   if (ha() || sb()) {
     try {
-      const list = (await devices()).filter((x) => !x.noCloud || x.ir);
+      const list = (await devices()).filter((x) => (!x.noCloud || x.ir) && x.src !== 'ble');
       for (const d of list.filter((x) => x.tipo === 'scene' || x.tipo === 'script').slice(0, 6)) keys.push({ nome: d.nome.replace(/^scena\s+/i, ''), cosa: d.nome, azione: 'attiva' });
       for (const d of list.filter((x) => x.src === 'sb' && ['switch', 'media_player'].includes(x.tipo)).slice(0, 4)) keys.push({ nome: d.nome, cosa: d.nome, azione: 'commuta' });
       const lights = list.filter((x) => x.tipo === 'light');

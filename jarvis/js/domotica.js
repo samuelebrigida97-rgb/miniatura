@@ -40,10 +40,12 @@ export async function stSetup(pat) {
       oauth: { clientName: 'Jarvis', scope: ST_SCOPE.split(' '), redirectUris: [stRedirect()] },
     }),
   });
-  const body = await r.json().catch(() => ({}));
+  const raw = await r.text().catch(() => '');
+  let body = {}; try { body = JSON.parse(raw); } catch { /* non JSON */ }
+  // la spiegazione vera di Samsung, senza niente del codice
+  const why = [body.error?.code, body.error?.message, ...(body.error?.details || []).map((d) => `${d.target || ''} ${d.message || d.code || ''}`.trim())].filter(Boolean).join(' · ') || raw.slice(0, 200);
   if (r.status === 401) throw new Error('Samsung non accetta il codice: forse è scaduto o incollato male. Creane uno nuovo.');
-  if (r.status === 403) throw new Error('al codice manca un permesso: quando lo crei spunta tutte le autorizzazioni (in particolare «Apps»).');
-  if (!r.ok || !body.oauthClientId) throw new Error(`Samsung ha risposto ${r.status}${body.error?.message ? `: ${body.error.message}` : ''}`);
+  if (!r.ok || !body.oauthClientId) throw new Error(`Samsung ha risposto ${r.status}${why ? `: ${why}` : ''}`);
   saveSettings({ stClientId: body.oauthClientId, stClientSecret: body.oauthClientSecret, stAppId: body.app?.appId || '' });
   return stAuthorizeUrl();
 }

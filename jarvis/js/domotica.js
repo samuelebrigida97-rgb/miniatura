@@ -391,12 +391,23 @@ async function botFind() {
   return bot;
 }
 
+// Aspetta (al massimo 5 secondi) che il Bot si faccia sentire via Bluetooth.
+function botHear(dev) {
+  return new Promise((resolve) => {
+    let done = false;
+    const end = () => { if (done) return; done = true; dev.removeEventListener('advertisementreceived', end); resolve(); };
+    dev.addEventListener('advertisementreceived', end);
+    setTimeout(end, 5000);
+    dev.watchAdvertisements().catch(end);
+  });
+}
+
 const BOT_GAP = 2200; // tra una pressione e l'altra: il braccio del Bot deve tornare indietro
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function botSend(kind, justPaired = false, times = 1) {
   const dev = await botFind();
-  if (!dev) throw new Error('il Bot va ricollegato: tocca una volta il pulsante della luce sullo schermo');
+  if (!dev) throw new Error(navigator.bluetooth?.getDevices ? 'il Bot va ricollegato: tocca una volta il pulsante della luce sullo schermo' : 'il Bot va ricollegato: tocca una volta il pulsante della luce sullo schermo. Per non doverlo più fare, in Chrome attiva chrome://flags/#enable-web-bluetooth-new-permissions-backend');
   // il collegamento si riprova (il Bluetooth a volte perde il primo tentativo); la pressione no,
   // perché un errore dopo l'invio può arrivare anche se il Bot ha già premuto: ripeterla sbaglierebbe il livello
   let ch; let lastErr;
@@ -404,7 +415,12 @@ async function botSend(kind, justPaired = false, times = 1) {
     try {
       const gatt = dev.gatt.connected ? dev.gatt : await dev.gatt.connect();
       ch = await (await gatt.getPrimaryService(BOT_SVC)).getCharacteristic(BOT_TX);
-    } catch (e) { lastErr = e; await sleep(400); }
+    } catch (e) {
+      lastErr = e;
+      // un Bot ricordato da Chrome a volte va prima «sentito» via radio, poi si collega
+      if (i === 0 && dev.watchAdvertisements && !dev.watchingAdvertisements) await botHear(dev);
+      else await sleep(400);
+    }
   }
   if (!ch) {
     if (!justPaired) bot = null;

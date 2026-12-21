@@ -41,7 +41,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.39';
+const JARVIS_VERSION = '4.40';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -749,6 +749,35 @@ async function run(task) {
 }
 
 // ---------- comandi istantanei ----------
+// Canali del digitale terrestre (numerazione nazionale) e app della TV, a voce.
+const TV_CANALI = {
+  'rai 1': 1, 'rai uno': 1, 'rai 2': 2, 'rai due': 2, 'rai 3': 3, 'rai tre': 3, 'rete 4': 4, 'rete quattro': 4,
+  'canale 5': 5, 'canale cinque': 5, 'italia 1': 6, 'italia uno': 6, 'la 7': 7, 'la sette': 7, 'la7': 7, 'tv8': 8, 'tv 8': 8,
+  'nove': 9, 'il nove': 9, '20': 20, 'venti': 20, 'rai 4': 21, 'iris': 22, 'rai 5': 23, 'rai movie': 24, 'rai premium': 25,
+  'cielo': 26, 'tv2000': 28, 'tv 2000': 28, 'la 5': 30, 'real time': 31, 'cine 34': 34, 'focus': 35, 'giallo': 38, 'top crime': 39,
+  'boing': 40, 'k2': 41, 'rai gulp': 42, 'rai yoyo': 43, 'yoyo': 43, 'frisbee': 44, 'cartoonito': 46, 'super': 47,
+  'rai news': 48, 'rai news 24': 48, 'dmax': 52, 'rai sport': 58,
+};
+const NUMERI = { uno: 1, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, sette: 7, otto: 8, nove: 9, dieci: 10, undici: 11, dodici: 12, tredici: 13, quattordici: 14, quindici: 15, sedici: 16, diciassette: 17, diciotto: 18, diciannove: 19, venti: 20 };
+const TV_APP_NOMI = { youtube: 'youtube', netflix: 'netflix', 'prime video': 'prime video', 'amazon prime': 'prime video', prime: 'prime video', disney: 'disney', 'disney plus': 'disney', 'disney+': 'disney', dazn: 'dazn', raiplay: 'raiplay', 'rai play': 'raiplay', 'apple tv': 'apple tv' };
+const TV_APP_DETTO = { youtube: 'YouTube', netflix: 'Netflix', 'prime video': 'Prime Video', disney: 'Disney+', dazn: 'DAZN', raiplay: 'RaiPlay', 'apple tv': 'Apple TV' };
+function tvQuick(t) {
+  const x = t.replace(/\s+(sulla|alla|in|nella) (tv|tivu|tivù|televisione|televisore)$/, '').replace(/^(metti|mettimi|mettici|vai su|vai al|vai a|passa a|passa su|cambia su|cambia a|sintonizza|apri|aprimi|avvia|fammi vedere)\s+/, '');
+  const verb = x !== t || /\b(tv|tivu|tivù|televisione)\b/.test(t);
+  // «metti i cartoni»: Rai Yoyo
+  if (verb && /^(i |dei |un po di |qualche )?cartoni( animati)?$/.test(x)) return { cmd: { azione: 'canale', valore: 43 }, say: 'Cartoni su Rai Yoyo.' };
+  const app = TV_APP_NOMI[x.replace(/^(l'app (di )?|l app (di )?|la app (di )?)/, '')];
+  if (app && verb) return { cmd: { azione: `apri ${app}` }, say: `Apro ${TV_APP_DETTO[app]}.` };
+  let m = x.match(/^(?:il |sul |su |al )?canale (\d{1,3}|[a-z]+)$/);
+  if (m) {
+    const n = /^\d+$/.test(m[1]) ? Number(m[1]) : NUMERI[m[1]];
+    if (n) return { cmd: { azione: 'canale', valore: n }, say: `Canale ${n}.` };
+  }
+  m = x.replace(/^(su |sul |il |la )/, '');
+  if (verb && TV_CANALI[m]) return { cmd: { azione: 'canale', valore: TV_CANALI[m] }, say: `${m.replace(/\b\w/g, (c) => c.toUpperCase())}, canale ${TV_CANALI[m]}.` };
+  return null;
+}
+
 // Le richieste più banali non passano dal cervello: risposta immediata e nessuna richiesta consumata.
 
 function numberWords(n) { return String(n); }
@@ -859,6 +888,20 @@ async function quickCommand(raw) {
       return r.livello === 'spenta' ? 'Spenta.' : r.livello === 'accesa' ? 'Accesa.' : r.livello ? `Luce ${r.livello}.` : 'Fatto.';
     } catch (e) {
       return `Non ci riesco, Signore: ${e.message}`;
+    }
+  }
+
+  // TV: canali e app subito, senza passare dal cervello
+  if (getSettings().tvIp && getSettings().tvToken) {
+    const tvq = tvQuick(t);
+    if (tvq) {
+      try {
+        const r = await homeRun.casa_comando({ cosa: 'tv', ...tvq.cmd });
+        if (r && r.errore) return `Non ci riesco, Signore: ${r.errore}`;
+        return tvq.say;
+      } catch (e) {
+        return `Non ci riesco, Signore: ${e.message}`;
+      }
     }
   }
 

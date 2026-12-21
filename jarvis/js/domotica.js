@@ -138,7 +138,12 @@ async function tvlCommand(azione, valore) {
     keys = Array(n).fill(down ? 'KEY_VOLDOWN' : 'KEY_VOLUP');
     if (Number.isFinite(s.tvVol)) saveSettings({ tvVol: Math.max(0, Math.min(100, s.tvVol + (down ? -n : n))) });
   } else if (/canal/.test(a)) {
-    if (v != null) keys = [...String(Math.round(v))].map((d) => `KEY_${d}`).concat('KEY_ENTER');
+    if (v != null) {
+      // prima il digitale terrestre (se era su YouTube o su un HDMI i numeri non cambierebbero canale), poi il numero
+      await tvKeys(['KEY_TV']);
+      await sleep(1500);
+      keys = [...String(Math.round(v))].map((d) => `KEY_${d}`).concat('KEY_ENTER');
+    }
     else keys = [/giu|precedent|indietro|meno/.test(a) ? 'KEY_CHDOWN' : 'KEY_CHUP'];
   } else if (/pausa/.test(a)) keys = ['KEY_PAUSE'];
   else if (/play|riprend/.test(a)) keys = ['KEY_PLAY'];

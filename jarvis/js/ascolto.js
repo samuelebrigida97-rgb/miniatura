@@ -30,7 +30,7 @@ export class CallEar {
 
   usable() {
     const s = getSettings();
-    return s.ascoltoChiamata !== false && !!s.groqKey && Date.now() > this.brokenUntil
+    return s.ascoltoTelefonata === true && !!s.groqKey && Date.now() > this.brokenUntil
       && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && typeof AudioContext !== 'undefined';
   }
 
@@ -145,7 +145,6 @@ export class CallEar {
       fd.append('temperature', '0');
       fd.append('response_format', 'json');
       // aiuta Whisper con i nomi di casa
-      fd.append('prompt', 'Jarvis, Spotify, TV, luce, canale, volume, Telegram, 3B Studio.');
       const ctrl = new AbortController();
       const guard = setTimeout(() => ctrl.abort(), 8000);
       const r = await fetch(URL_STT, { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: fd, signal: ctrl.signal });

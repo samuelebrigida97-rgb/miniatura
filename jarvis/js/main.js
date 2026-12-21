@@ -41,7 +41,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.40';
+const JARVIS_VERSION = '4.41';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -1591,7 +1591,7 @@ function openSettings(focus) {
   $('s-tg-listen').checked = s.telegramListen !== false;
   $('s-tg-alerts').checked = s.telegramAlerts !== false;
   $('s-conv-idle').value = String(s.convIdleSec ?? 25);
-  $('s-call-ear').checked = s.ascoltoChiamata !== false;
+  $('s-call-ear').checked = s.ascoltoTelefonata === true;
   $('s-pausa').value = s.pausaAscolto || 'normale';
   $('s-bot-nome').value = s.botNome || 'Luce';
   $('s-bot-modo').value = s.botModo || 'pulsante';
@@ -1737,7 +1737,7 @@ function readSettingsForm() {
     telegramListen: $('s-tg-listen').checked,
     telegramAlerts: $('s-tg-alerts').checked,
     convIdleSec: Number($('s-conv-idle').value),
-    ascoltoChiamata: $('s-call-ear').checked,
+    ascoltoTelefonata: $('s-call-ear').checked,
     pausaAscolto: $('s-pausa').value,
     botNome: $('s-bot-nome').value.trim() || 'Luce',
     botModo: $('s-bot-modo').value,

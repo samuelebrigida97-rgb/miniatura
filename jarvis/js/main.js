@@ -40,7 +40,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.32';
+const JARVIS_VERSION = '4.33';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -799,6 +799,17 @@ async function quickCommand(raw) {
     .replace(/^(ehi |hey |ok |okay |per favore |senti |dai |jarvis |giarvis |jarvi )+/, '').replace(/( per favore| grazie| jarvis)+$/, '').trim();
   if (!t || t.split(' ').length > 9) return null;
   const now = new Date();
+
+  // «luci» / «luce» da solo: un clic del Bot, subito, senza passare dal cervello
+  if (getSettings().botBle && /^(le |la )?(luci|luce)$/.test(t)) {
+    try {
+      const r = await homeRun.casa_comando({ cosa: 'luce', azione: 'premi' });
+      if (r.errore) return `Non ci riesco, Signore: ${r.errore}`;
+      return r.livello === 'spenta' ? 'Spenta.' : r.livello === 'accesa' ? 'Accesa.' : r.livello ? `Luce ${r.livello}.` : 'Fatto.';
+    } catch (e) {
+      return `Non ci riesco, Signore: ${e.message}`;
+    }
+  }
 
   // collegare Spotify a voce
   if (/^(collega|collegami|connetti|collegati|connettiti|attiva)( a| con)? spotify$|^spotify collega$/.test(t)) {

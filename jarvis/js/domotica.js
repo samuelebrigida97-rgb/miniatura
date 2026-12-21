@@ -341,6 +341,8 @@ const BOT_SVC = 'cba20d00-224d-11e6-9fb8-0002a5d5c51b';
 const BOT_TX = 'cba20002-224d-11e6-9fb8-0002a5d5c51b';
 const BOT_CMD = { press: [0x57, 0x01, 0x00], on: [0x57, 0x01, 0x01], off: [0x57, 0x01, 0x02] };
 let bot = null; // BluetoothDevice
+// Il Bot è stato scelto in questa pagina e il browser non sa ricordarlo: una ricarica lo farebbe perdere.
+export const botWouldBeLost = () => !!bot && !navigator.bluetooth?.getDevices;
 export const bleSupported = () => !!(typeof navigator !== 'undefined' && navigator.bluetooth);
 
 export async function botPair({ all = false } = {}) { // da chiamare dentro un tocco
@@ -423,7 +425,8 @@ async function botSend(kind, justPaired = false, times = 1) {
     }
   }
   if (!ch) {
-    if (!justPaired) bot = null;
+    // se il browser non sa ritrovarlo, il Bot scelto si tiene: al prossimo comando si riprova, senza farlo riscegliere
+    if (!justPaired && navigator.bluetooth?.getDevices) bot = null;
     throw new Error(`non raggiungo il Bot via Bluetooth (${lastErr?.message || 'errore'}): il dispositivo con Jarvis deve stare a pochi metri`);
   }
   const data = new Uint8Array(BOT_CMD[kind] || BOT_CMD.press);

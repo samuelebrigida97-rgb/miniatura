@@ -9,7 +9,7 @@ import { seedMemories } from './seed.js';
 import { BargeIn, bargeMode } from './bargein.js';
 import { google } from './google.js';
 import { NATURAL_VOICES } from './vocenaturale.js';
-import { homeTest, homeReady, homeKeys, createHomeHandlers, botPair, bleSupported, stSetup, stFinishLogin, stAuthorizeUrl, tvPair, tvCertUrl } from './domotica.js';
+import { homeTest, homeReady, homeKeys, createHomeHandlers, botPair, bleSupported, botWouldBeLost, stSetup, stFinishLogin, stAuthorizeUrl, tvPair, tvCertUrl } from './domotica.js';
 import { telegramFindChat, telegramReady, telegramPoll, telegramSend, telegramTyping, telegramAlert } from './telegram.js';
 import { groqSelfTest } from './groq.js';
 import { ponteScript, PONTE_VERSIONE } from './ponte-google.gs.js';
@@ -40,7 +40,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.35';
+const JARVIS_VERSION = '4.36';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -1957,6 +1957,7 @@ function applyUpdate(version) {
   let already = null;
   try { already = sessionStorage.getItem('jarvis.reloadedFor'); } catch { /* ignore */ }
   if (already === version) return false; // già provato per questa versione: niente giri a vuoto
+  if (botWouldBeLost()) return false; // ricaricando si perderebbe il Bot: resta il pulsante dorato, lo tocca il Signore quando vuole
   try {
     sessionStorage.setItem('jarvis.reloadedFor', version);
     // dopo la ricarica si riaccende da solo, nello stato in cui era
@@ -1977,7 +1978,7 @@ async function checkForUpdate() {
     if (state.mode === 'off' || idleForUpdate()) { if (applyUpdate(version)) return 'ricarico'; }
     // occupato (o ricarica già tentata): resta la scritta dorata, e si riprova appena è libero
     $('btn-update').hidden = false;
-    $('btn-update').textContent = `AGGIORNAMENTO ${version} PRONTO · TOCCA`;
+    $('btn-update').textContent = botWouldBeLost() ? `AGGIORNAMENTO ${version} PRONTO · TOCCA (POI RISCEGLI LA LUCE)` : `AGGIORNAMENTO ${version} PRONTO · TOCCA`;
     return version;
   } catch {
     return 'errore'; // senza rete riproverà
@@ -2272,7 +2273,7 @@ function offerChrome() {
     // quando arriva una versione nuova e Jarvis è ancora spento, ricarica per usarla subito
     const hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (hadController && state.mode === 'off') location.reload();
+      if (hadController && state.mode === 'off' && !botWouldBeLost()) location.reload();
     });
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
       reg.update();

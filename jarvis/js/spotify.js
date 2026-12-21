@@ -233,7 +233,11 @@ export const spotify = {
   },
 
   // Abbassa la musica mentre parliamo, e la rialza dopo.
-  async duck() {
+  duck() {
+    if (!this._duckP) this._duckP = this._duck().finally(() => { this._duckP = null; }); // una sola richiesta alla volta
+    return this._duckP;
+  },
+  async _duck() {
     if (!this.isConnected() || this._ducked != null) return;
     try {
       const d = await this.api('GET', '/me/player');
@@ -245,6 +249,7 @@ export const spotify = {
   },
 
   async unduck() {
+    if (this._duckP) await this._duckP;
     if (this._ducked == null) return;
     const v = this._ducked;
     this._ducked = null;

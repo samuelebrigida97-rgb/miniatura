@@ -40,7 +40,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.33';
+const JARVIS_VERSION = '4.34';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -929,6 +929,16 @@ async function quickCommand(raw) {
 function handle(text) {
   showUser(text);
   run(async () => {
+    const ducking = spotify.duck(); // giù mentre pensa e risponde… (senza aspettare: non rallenta la risposta)
+    try { await handleInner(text); } finally {
+      await ducking.catch(() => {});
+      if (!state.interrupted) spotify.unduck(); // …e su appena ha finito: non aspetta la fine della conversazione
+    }
+  });
+}
+
+async function handleInner(text) {
+  {
     setMode('thinking');
     core.burst(40);
     clearThoughts();
@@ -993,7 +1003,7 @@ function handle(text) {
     if (state.restAfterReply) enterRest();
     else if (state.endAfterReply) endConversation();
     else if (getSettings().strictWake) pauseConversation(); // c'è gente: alla prossima serve di nuovo «Jarvis»
-  });
+  }
 }
 
 function errorMessage(e) {

@@ -7,6 +7,7 @@ import { createHandlers, baseDeclarations, bindBrain, reminders, getWeather, wea
 import { spotify, redirectUri, cleanClientId, clientIdProblem } from './spotify.js';
 import { seedMemories } from './seed.js';
 import { BargeIn, bargeMode } from './bargein.js';
+import { CallEar } from './ascolto.js';
 import { google } from './google.js';
 import { NATURAL_VOICES } from './vocenaturale.js';
 import { homeTest, homeReady, homeKeys, createHomeHandlers, botPair, bleSupported, botWouldBeLost, stSetup, stFinishLogin, stAuthorizeUrl, tvPair, tvCertUrl } from './domotica.js';
@@ -40,7 +41,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.38';
+const JARVIS_VERSION = '4.39';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -260,6 +261,36 @@ function armSilence() {
     if (t) onHeard(t);
   }, silenceMs());
 }
+
+// Ascolto «da telefonata» (ascolto.js): durante la conversazione prende il posto del riconoscimento del browser.
+// Decide lui quando il Signore ha finito (una pausa vera) e risponde subito, senza altre attese.
+const callOk = () => !IOS && state.conversation && !state.rest && callEar.usable();
+const callEar = new CallEar({
+  getAudioContext: () => { unlockAudio(); return audioCtx; },
+  onSpeechStart: () => {
+    clearTimeout(heard.timer); // sta ancora parlando: niente risposta a metà
+    if (state.conversation) armConvIdle();
+    if (state.conversation && !state.busy) $('status').textContent = 'TI ASCOLTO…';
+  },
+  onText: (t, info) => {
+    if (state.busy) return;
+    if (info.failed && !callOk()) { callEar.stop(); listenAgain(); } // Groq non va: si torna all'ascolto del browser
+    if (t) {
+      state.lastHeard = t;
+      if (state.bargePending) { state.bargePending = false; barge.outcome(true); }
+      heard.text += ` ${t}`;
+      showUser(heard.text.trim());
+    }
+    // la pausa l'ha già fatta il Signore: se non ha ripreso a parlare e non ci sono altri pezzi in arrivo, si risponde
+    if (!callEar.inSpeech && callEar.pending <= 1 && heard.text.trim()) {
+      clearTimeout(heard.timer);
+      const x = heard.text.trim();
+      heard.text = '';
+      onHeard(x);
+    }
+  },
+  onInfo: (t) => { if (t === 'fallback') { if (!state.busy) listenAgain(); } else logError(t); },
+});
 
 let heardHint;
 const ears = new Ears({
@@ -491,7 +522,8 @@ function interrupt(how) {
 async function say(text) {
   showJarvis(text);
   // non deve sentire se stesso, e deve aspettare che il microfono sia libero prima di parlare
-  const wasListening = ears.running;
+  const wasListening = ears.running || callEar.running;
+  callEar.stop();
   await ears.stop();
   if (wasListening) await new Promise((r) => setTimeout(r, 200)); // Android restituisce l'audio con un attimo di ritardo
   try {
@@ -517,7 +549,7 @@ function armConvIdle() {
   convIdle = setTimeout(() => {
     if (!state.conversation || state.busy || heard.text.trim()) { if (state.conversation && !state.busy) armConvIdle(); return; }
     endConversation();
-    setMode('sleep');
+    listenAgain(); // torna ad aspettare «Jarvis» (e chiude l'ascolto da telefonata)
     refreshMic();
   }, secs * 1000);
 }
@@ -528,9 +560,16 @@ function listenAgain() {
   armConvIdle();
   if (state.rest) { setMode('sleep'); return; } // di notte non ascolta
   setMode(state.conversation ? 'listening' : 'sleep');
-  if (ears.needsTap) { needTapUI(); return; } // Safari: aspetta il tocco
   // se l'orecchio dell'interruzione ha appena lasciato il microfono, un attimo di respiro
   const justFreed = barge.stoppedAt && Date.now() - barge.stoppedAt < 300;
+  if (callOk()) {
+    ears.stop().then(() => setTimeout(() => {
+      if (!state.busy && !state.rest && state.mode !== 'off' && callOk()) callEar.start().then(refreshMic);
+    }, justFreed ? 220 : 0));
+    return;
+  }
+  callEar.stop();
+  if (ears.needsTap) { needTapUI(); return; } // Safari: aspetta il tocco
   if (justFreed) setTimeout(() => { if (!state.busy && !state.rest && state.mode !== 'off') ears.start(); }, 220);
   else ears.start();
 }
@@ -549,6 +588,7 @@ function refreshMic() {
     if (!ears.supported) text = IOS ? 'microfono non disponibile qui: aprimi con Safari, o scrivimi con ⌨' : 'microfono non disponibile in questo browser: tocca «Apri in Chrome»';
     else if (ears.fatal) text = 'microfono non consentito: dai il permesso al browser';
     else if (ears.needsTap) text = 'microfono in pausa: tocca «Tocca per parlare»';
+    else if (callEar.running) { text = 'ti ascolto (modo telefonata)'; off = false; }
     else if (ears.running || ears.wanted) { text = 'microfono acceso'; off = false; }
     else text = 'microfono spento: tocca il cerchio al centro';
     el.textContent = text;
@@ -576,6 +616,7 @@ function enterRest() {
   if (state.conversation) endConversation();
   state.rest = true;
   state.restAfterReply = false;
+  callEar.stop();
   ears.stop();
   $('btn-talk').hidden = true;
   $('rest').hidden = false;
@@ -621,6 +662,7 @@ function pauseConversation() {
 async function calibrate() {
   if (!barge.available()) return 'Su questo browser non riesco a misurare il microfono, Signore.';
   await say('Dopo il segnale parla per cinque secondi con la tua voce normale, da dove stai di solito. Conta fino a dieci, per esempio.');
+  callEar.stop();
   await ears.stop();
   beep();
   await new Promise((r) => setTimeout(r, 900));
@@ -695,6 +737,7 @@ function onHeard(raw) {
 
 async function run(task) {
   state.busy = true;
+  callEar.stop();
   ears.stop();
   try {
     await task();
@@ -1505,6 +1548,8 @@ function openSettings(focus) {
   $('s-tg-listen').checked = s.telegramListen !== false;
   $('s-tg-alerts').checked = s.telegramAlerts !== false;
   $('s-conv-idle').value = String(s.convIdleSec ?? 25);
+  $('s-call-ear').checked = s.ascoltoChiamata !== false;
+  $('s-pausa').value = s.pausaAscolto || 'normale';
   $('s-bot-nome').value = s.botNome || 'Luce';
   $('s-bot-modo').value = s.botModo || 'pulsante';
   $('s-bot-fasi').value = String(s.botFasi || 1);
@@ -1649,6 +1694,8 @@ function readSettingsForm() {
     telegramListen: $('s-tg-listen').checked,
     telegramAlerts: $('s-tg-alerts').checked,
     convIdleSec: Number($('s-conv-idle').value),
+    ascoltoChiamata: $('s-call-ear').checked,
+    pausaAscolto: $('s-pausa').value,
     botNome: $('s-bot-nome').value.trim() || 'Luce',
     botModo: $('s-bot-modo').value,
     botFasi: Number($('s-bot-fasi').value) || 1,
@@ -1671,6 +1718,7 @@ $('s-test').addEventListener('click', () => {
   // prova con i valori del modulo senza salvarli davvero
   const prev = getSettings();
   saveSettings(readSettingsForm());
+  callEar.stop();
   ears.stop();
   const done = mouth.speak('Ciao Signore. Questa è la mia voce. Spero ti piaccia, perché è l\'unica che ho.');
   store.set('settings', prev);

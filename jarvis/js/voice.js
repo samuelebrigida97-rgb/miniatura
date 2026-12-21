@@ -263,13 +263,15 @@ export class Mouth {
     // voce naturale (Gemini): ogni pezzo si prepara in anticipo, mentre suona quello prima
     let ahead = null;
     const natural = naturalReady();
+    let stayDevice = false;
     const utterNatural = (piece, job, next) => {
       play(job, { isCurrent: () => token === this._token, onStart: () => { this.lastProblem = ''; this.onSpeak?.(piece); } })
         .then(next)
-        .catch(() => { if (token === this._token) utterDevice(piece, next); else next(); });
+        // se la voce naturale salta, il resto della risposta resta con la voce del dispositivo: niente cambi di voce a metà
+        .catch(() => { stayDevice = true; if (token === this._token) utterDevice(piece, next); else next(); });
     };
     const utter = (piece, next) => {
-      if (natural && naturalReady()) {
+      if (natural && !stayDevice && naturalReady()) {
         const job = ahead && ahead.piece === piece ? ahead.job : prepare(piece);
         if (ahead && ahead.piece !== piece) cancelJob(ahead.job);
         ahead = null;
@@ -331,7 +333,7 @@ export class Mouth {
     };
     // intanto si prepara il pezzo dopo, appena c'è abbastanza testo (o la risposta è finita)
     const maybeAhead = (final) => {
-      if (!natural || !playing || ahead || !queue.length) return;
+      if (!natural || stayDevice || !playing || ahead || !queue.length) return;
       if (!final && queue.join(' ').length < 160) return;
       let nextPiece = queue.shift();
       while (queue.length && `${nextPiece} ${queue[0]}`.length <= 320) nextPiece += ` ${queue.shift()}`;

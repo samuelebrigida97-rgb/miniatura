@@ -119,14 +119,24 @@ async function tvlCommand(azione, valore) {
       // «volume a 30»: la TV non dice a quanto è, quindi scendo a zero e risalgo al numero giusto (circa 10 secondi)
       if (v == null) throw new Error('dimmi a quanto mettere il volume (da 0 a 100), oppure «alza»/«abbassa»');
       const n = Math.max(0, Math.min(100, Math.round(v)));
-      await tvKeys(Array(110).fill('KEY_VOLDOWN'), 60); // in discesa qualche scatto perso non conta: si ferma a 0
-      await sleep(700);
-      if (n) await tvKeys(Array(n).fill('KEY_VOLUP'), 140); // in salita ogni scatto deve arrivare
-      saveSettings({ tvOn: true });
+      // «il volume è a 20»: me lo segno senza premere niente
+      if (/allinea|segna|\be a\b|\bsta a\b|adesso|ora e/.test(a) && !/metti|imposta|porta/.test(a)) { saveSettings({ tvVol: n }); return { nota: `segnato: volume a ${n}` }; }
+      const known = Number.isFinite(s.tvVol) ? s.tvVol : null;
+      if (known != null) {
+        // so a quanto era: premo solo la differenza (se l'hai cambiato col telecomando, dimmi «il volume è a …»)
+        const d = n - known;
+        if (d) await tvKeys(Array(Math.abs(d)).fill(d > 0 ? 'KEY_VOLUP' : 'KEY_VOLDOWN'), 140);
+      } else {
+        await tvKeys(Array(110).fill('KEY_VOLDOWN'), 60); // la prima volta: giù fino a 0 (qualche scatto perso non conta)
+        await sleep(700);
+        if (n) await tvKeys(Array(n).fill('KEY_VOLUP'), 140);
+      }
+      saveSettings({ tvOn: true, tvVol: n });
       return { volume: n };
     }
     const n = v != null && v > 0 && v <= 50 ? Math.round(v) : 3;
     keys = Array(n).fill(down ? 'KEY_VOLDOWN' : 'KEY_VOLUP');
+    if (Number.isFinite(s.tvVol)) saveSettings({ tvVol: Math.max(0, Math.min(100, s.tvVol + (down ? -n : n))) });
   } else if (/canal/.test(a)) {
     if (v != null) keys = [...String(Math.round(v))].map((d) => `KEY_${d}`).concat('KEY_ENTER');
     else keys = [/giu|precedent|indietro|meno/.test(a) ? 'KEY_CHDOWN' : 'KEY_CHUP'];
@@ -691,7 +701,7 @@ function describe(d) {
   }
   if (d.src === 'sb') return sbDescribe(d);
   if (d.src === 'st') return stDescribe(d);
-  if (d.src === 'tvlan') return `${d.nome} (TV Samsung via Wi-Fi): secondo il mio conto ${d.stato === 'on' ? 'accesa' : 'spenta'}. Comandi (azione): accendi, spegni, «volume» con valore = livello esatto 0-100 (es. «metti il volume a 30» → azione «volume», valore 30), «alza volume»/«abbassa volume» (valore = quanti scatti, di solito 3), muto, «canale» con valore = numero, canale su/giù, «apri netflix|youtube|prime video|disney+|spotify|dazn|raiplay|apple tv», «hdmi 1/2/3», sorgente, home, indietro, ok, su/giù/sinistra/destra, pausa, play, «premi accensione» (se il conto è sbagliato). Il volume attuale non si può leggere; impostarlo a un numero richiede fino a 20 secondi. Se un comando non riesce, dillo: non dire mai di averlo fatto.`;
+  if (d.src === 'tvlan') return `${d.nome} (TV Samsung via Wi-Fi): secondo il mio conto ${d.stato === 'on' ? 'accesa' : 'spenta'}. Comandi (azione): accendi, spegni, «volume» con valore = livello esatto 0-100 (es. «metti il volume a 30» → azione «volume», valore 30; «il volume della TV è a 20» → azione «volume allinea», valore 20, non preme niente), «alza volume»/«abbassa volume» (valore = quanti scatti, di solito 3), muto, «canale» con valore = numero, canale su/giù, «apri netflix|youtube|prime video|disney+|spotify|dazn|raiplay|apple tv», «hdmi 1/2/3», sorgente, home, indietro, ok, su/giù/sinistra/destra, pausa, play, «premi accensione» (se il conto è sbagliato). Il volume attuale non si può leggere; impostarlo a un numero richiede fino a 20 secondi. Se un comando non riesce, dillo: non dire mai di averlo fatto.`;
   if (d.tipo === 'sensor') return `${d.nome}: ${d.stato}${d.a.unit_of_measurement ? ` ${d.a.unit_of_measurement}` : ''}`;
   if (d.tipo === 'binary_sensor') {
     const c = d.a.device_class;

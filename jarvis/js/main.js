@@ -40,7 +40,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.37';
+const JARVIS_VERSION = '4.38';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -664,7 +664,8 @@ function onHeard(raw) {
     // "ciao jarvis" da solo = saluto di attivazione, non congedo
     if (rest.length < 3) {
       showUser(text);
-      run(async () => { await say(pick(ACKS)); });
+      // solo un bip: se parlasse («Dimmi, Signore») il microfono resterebbe spento e si perderebbe la frase
+      run(async () => { beep(); await new Promise((r) => setTimeout(r, 250)); });
       return;
     }
     handle(before && !GOODBYE.test(before) ? text : rest);
@@ -680,6 +681,13 @@ function onHeard(raw) {
       endConversation();
       if (night) enterRest();
     });
+    return;
+  }
+  // «Jarvis» da solo durante la conversazione: bip e continua ad ascoltare
+  const w = findWake(text);
+  if (w && text.slice(w.index + w.length).replace(/^[\s,.!?:;]+/, '').trim().length < 3 && text.slice(0, w.index).trim().length < 3) {
+    showUser(text);
+    run(async () => { beep(); await new Promise((r) => setTimeout(r, 250)); });
     return;
   }
   handle(text);
@@ -880,7 +888,7 @@ async function quickCommand(raw) {
     try {
       // "metti i Queen", "fammi sentire la playlist relax": parte subito, senza passare dal cervello
       const play = t.match(/^(?:metti su|mettimi|metti|fammi sentire|fammi ascoltare|riproduci|suona)\s+(.+)$/);
-      if (play && !/\b(timer|sveglia|promemoria|pausa|volume|lista|silenzio|notte)\b/.test(play[1])) {
+      if (play && !/\b(timer|sveglia|promemoria|pausa|volume|lista|silenzio|notte|canale|canali|tv|tivu|tivù|televisione|hdmi|netflix|youtube|disney|dazn|raiplay|luce|luci|lampada)\b/.test(play[1])) {
         let q = play[1].trim();
         let type = 'track';
         if (/^(?:la |una )?playlist\s+/.test(q)) { type = 'playlist'; q = q.replace(/^(?:la |una )?playlist\s+/, ''); }
@@ -907,9 +915,10 @@ async function quickCommand(raw) {
       if (/^(riprendi|continua|riparti|play|rimetti la musica|riprendi la musica)$/.test(t)) { await spotify.control('riprendi'); refreshMusic(); return 'Riprendo, Signore.'; }
       if (/^(prossima|prossimo|avanti|salta|skip|cambia canzone|prossima canzone|prossimo brano|un altra|un'altra)$/.test(t)) { await spotify.control('successivo'); setTimeout(refreshMusic, 1200); return 'Prossimo brano.'; }
       if (/^(precedente|indietro|torna indietro|canzone precedente|brano precedente|quella di prima)$/.test(t)) { await spotify.control('precedente'); setTimeout(refreshMusic, 1200); return 'Torno indietro.'; }
-      const vol = t.match(/^(?:metti |imposta )?(?:il )?volume (?:al |a )?(\d{1,3})(?: per cento)?$/);
+      const tvTalk = /\b(tv|tivu|tivù|televisione|televisore)\b/.test(t);
+      const vol = !tvTalk && t.match(/^(?:metti |imposta )?(?:il )?volume (?:al |a )?(\d{1,3})(?: per cento)?$/);
       if (vol) { spotify._ducked = null; await spotify.control('volume', vol[1]); return `Volume al ${vol[1]} per cento.`; }
-      const updown = t.match(/^(alza|aumenta|abbassa|diminuisci)(?: un po)?(?: il)? volume$|^volume (su|giu|giù)$|^piu (forte|piano)$|^più (forte|piano)$/);
+      const updown = !tvTalk && t.match(/^(alza|aumenta|abbassa|diminuisci)(?: un po)?(?: il)? volume$|^volume (su|giu|giù)$|^piu (forte|piano)$|^più (forte|piano)$/);
       if (updown) {
         const up = /alza|aumenta|su|forte/.test(t);
         const np = await spotify.nowPlaying();

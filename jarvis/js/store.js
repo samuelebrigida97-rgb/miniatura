@@ -37,7 +37,7 @@ export const DEFAULT_SETTINGS = {
   spotifyClientId: '',
   groqKey: '',              // chiave di Groq: il cervello veloce (gratis); Gemini resta di riserva
   stClientId: '', stClientSecret: '', stAppId: '', stAccess: '', stRefresh: '', stExpires: 0, // SmartThings (solo su questo dispositivo)
-  tvIp: '', tvNome: 'TV', tvToken: '', tvOn: false, // TV Samsung via Wi-Fi
+  tvIp: '', tvNome: 'TV', tvToken: '', tvOn: false, tvVol: null, // TV Samsung via Wi-Fi
   botBle: false,            // Bot SwitchBot comandato via Bluetooth (senza Hub)
   botNome: 'Luce',
   botModo: 'pulsante',      // pulsante (preme) oppure interruttore (accende/spegne)

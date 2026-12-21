@@ -40,7 +40,7 @@ let keyImported = false;
 })();
 
 const $ = (id) => document.getElementById(id);
-const JARVIS_VERSION = '4.36';
+const JARVIS_VERSION = '4.37';
 
 // Il riconoscimento vocale italiano a volte scrive "Jarvis" in modi creativi: si accettano
 // le storpiature note, quelle a una lettera di distanza e le parole aggiunte nelle impostazioni.
@@ -2011,7 +2011,8 @@ function exportMemory() {
     memories: store.get('memories', []), diary: store.get('diary', []), lists: store.get('lists', {}),
     boards: store.get('boards', {}), reminders: store.get('reminders', []), summary: brain.summary,
     orders: store.get('orders', []), posts: store.get('posts', []), expenses: store.get('expenses', []),
-    settings: { geminiKey: s.geminiKey, groqKey: s.groqKey, spotifyClientId: s.spotifyClientId, place: s.place, wakeWords: s.wakeWords, googleUrl: s.googleUrl, googleSecret: s.googleSecret, haUrl: s.haUrl, haToken: s.haToken, casaComandi: s.casaComandi, switchbotToken: s.switchbotToken, switchbotSecret: s.switchbotSecret, telegramToken: s.telegramToken, telegramChatId: s.telegramChatId },
+    settings: { geminiKey: s.geminiKey, groqKey: s.groqKey, spotifyClientId: s.spotifyClientId, place: s.place, wakeWords: s.wakeWords, googleUrl: s.googleUrl, googleSecret: s.googleSecret, haUrl: s.haUrl, haToken: s.haToken, casaComandi: s.casaComandi, switchbotToken: s.switchbotToken, switchbotSecret: s.switchbotSecret, telegramToken: s.telegramToken, telegramChatId: s.telegramChatId,
+      tvIp: s.tvIp, tvNome: s.tvNome, botNome: s.botNome, botModo: s.botModo, botFasi: s.botFasi },
   };
   const bytes = new TextEncoder().encode(JSON.stringify(data));
   let bin = '';
@@ -2053,6 +2054,8 @@ function importMemory(code) {
     switchbotToken: cur.switchbotToken || inc.switchbotToken || '', switchbotSecret: cur.switchbotSecret || inc.switchbotSecret || '',
     haUrl: cur.haUrl || inc.haUrl || '', haToken: cur.haToken || inc.haToken || '', casaComandi: cur.casaComandi || inc.casaComandi || '', spotifyClientId: cur.spotifyClientId || inc.spotifyClientId || '',
     place: cur.place || inc.place || '', wakeWords: cur.wakeWords || inc.wakeWords || '',
+    tvIp: cur.tvIp || inc.tvIp || '', tvNome: cur.tvNome || inc.tvNome || 'TV',
+    botNome: cur.botNome || inc.botNome || '', botModo: cur.botModo || inc.botModo || '', botFasi: cur.botFasi > 1 ? cur.botFasi : (inc.botFasi || cur.botFasi || 1),
     // il ponte Google va con il suo codice segreto: si prendono insieme o niente
     ...(!cur.googleUrl && inc.googleUrl && inc.googleSecret ? { googleUrl: inc.googleUrl, googleSecret: inc.googleSecret } : {}),
   });
@@ -2070,6 +2073,17 @@ $('s-export').addEventListener('click', async () => {
     $('s-transfer').select();
     $('s-transfer-msg').textContent = 'Seleziona tutto il testo qui sopra, copialo e incollalo nel Jarvis dell\'altro dispositivo.';
   }
+});
+
+$('s-export-tg').addEventListener('click', async () => {
+  const msg = $('s-transfer-msg');
+  if (!telegramReady()) { msg.textContent = 'Telegram non è collegato su questo dispositivo: usa «Copia memoria».'; return; }
+  try {
+    const link = `${location.origin}${location.pathname.replace(/index\.html$/, '')}`;
+    await telegramSend(`Per il tablet. 1) Apri Jarvis: ${link}\n2) ⚙ → Altro → Porta la memoria: incolla il messaggio qui sotto e premi Importa.\n3) Poi CANCELLA questi due messaggi: dentro ci sono le tue chiavi.`);
+    await telegramSend(exportMemory());
+    msg.textContent = 'Mandato su Telegram ✓ Sul tablet aprilo dalla chat del bot, copia il messaggio lungo e incollalo qui. Poi cancella i messaggi.';
+  } catch (e) { msg.textContent = `Non riesco a mandarlo: ${e.message}`; }
 });
 
 $('s-import').addEventListener('click', () => {
